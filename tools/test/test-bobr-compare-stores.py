@@ -67,25 +67,13 @@ class CompareStoresTests(unittest.TestCase):
         root: Path,
         build_key: str,
         object_hash: str,
-        inputs: list[str],
-        *,
-        record_build_key: str | None = None,
     ) -> None:
-        for name in ("builds", "object-records", "object-refs", "objects"):
+        for name in ("builds", "object-refs", "objects"):
             (root / name).mkdir(parents=True, exist_ok=True)
         # A directory payload catches accidental DirEntry.is_file() calls,
         # which follow the mapping symlink and reject directory objects.
         (root / "objects" / object_hash).mkdir()
         (root / "builds" / build_key).symlink_to(f"../objects/{object_hash}")
-        record = {
-            "schema": "bobr-object-record-v4",
-            "build_key": record_build_key or build_key,
-            "object_hash": object_hash,
-            "inputs": inputs,
-        }
-        (root / "object-records" / f"{object_hash}.json").write_text(
-            json.dumps(record)
-        )
 
     def views(self, a: Path, b: Path):
         view_a = compare.StoreView(a, readers=1)
@@ -94,67 +82,40 @@ class CompareStoresTests(unittest.TestCase):
         view_b.read_mappings(view_b.build_keys)
         return view_a, view_b
 
-    def test_directory_object_mappings_are_compared_as_root_divergence(self):
+    def test_directory_objects_with_different_hashes_show_file_diff(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             a, b = root / "a", root / "b"
             build_key = "1" * 64
-            inputs = ["2" * 64]
-            self.make_store(a, build_key, "a" * 64, inputs)
-            self.make_store(b, build_key, "b" * 64, inputs)
+            self.make_store(a, build_key, "a" * 64)
+            self.make_store(b, build_key, "b" * 64)
+            (a / "builds" / build_key / "only-a.txt").write_text("payload")
             view_a, view_b = self.views(a, b)
 
             output = io.StringIO()
             with redirect_stdout(output):
                 result = compare.compare_objects(
-                    view_a, view_b, {build_key}, False, 40, False
+                    view_a, view_b, {build_key}, True, 40
                 )
 
             self.assertEqual(result, 1)
-            self.assertIn("roots=1, inherited=0, unknown=0", output.getvalue())
+            self.assertIn("divergent: 1 of 1", output.getvalue())
+            self.assertIn("[only-A] only-a.txt", output.getvalue())
 
-    def test_record_for_another_build_key_gives_unknown_provenance(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            a, b = root / "a", root / "b"
-            build_key = "1" * 64
-            inputs = ["2" * 64]
-            self.make_store(a, build_key, "a" * 64, inputs)
-            self.make_store(
-                b,
-                build_key,
-                "b" * 64,
-                inputs,
-                record_build_key="3" * 64,
-            )
-            view_a, view_b = self.views(a, b)
-
-            output = io.StringIO()
-            with redirect_stdout(output):
-                result = compare.compare_objects(
-                    view_a, view_b, {build_key}, False, 40, False
-                )
-
-            self.assertEqual(result, 1)
-            self.assertIn("roots=0, inherited=0, unknown=1", output.getvalue())
-            self.assertIn("different build key", output.getvalue())
-
-    def test_matching_outputs_do_not_require_object_records(self):
+    def test_matching_output_hashes_are_reported_as_equal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             a, b = root / "a", root / "b"
             build_key = "1" * 64
             object_hash = "a" * 64
-            self.make_store(a, build_key, object_hash, ["2" * 64])
-            self.make_store(b, build_key, object_hash, ["2" * 64])
-            (a / "object-records" / f"{object_hash}.json").unlink()
-            (b / "object-records" / f"{object_hash}.json").unlink()
+            self.make_store(a, build_key, object_hash)
+            self.make_store(b, build_key, object_hash)
             view_a, view_b = self.views(a, b)
 
             output = io.StringIO()
             with redirect_stdout(output):
                 result = compare.compare_objects(
-                    view_a, view_b, {build_key}, False, 40, False
+                    view_a, view_b, {build_key}, False, 40
                 )
 
             self.assertEqual(result, 0)
@@ -165,9 +126,8 @@ class CompareStoresTests(unittest.TestCase):
             root = Path(temporary)
             a, b = root / "a", root / "b"
             build_key = "1" * 64
-            inputs = ["2" * 64]
-            self.make_store(a, build_key, "a" * 64, inputs)
-            self.make_store(b, build_key, "a" * 64, inputs)
+            self.make_store(a, build_key, "a" * 64)
+            self.make_store(b, build_key, "a" * 64)
             (b / "builds" / build_key).unlink()
             (b / "builds" / build_key).write_text("not a symlink\n")
             view_a, view_b = self.views(a, b)
@@ -175,7 +135,7 @@ class CompareStoresTests(unittest.TestCase):
             output = io.StringIO()
             with redirect_stdout(output):
                 result = compare.compare_objects(
-                    view_a, view_b, {build_key}, False, 40, False
+                    view_a, view_b, {build_key}, False, 40
                 )
 
             self.assertEqual(result, 1)
@@ -250,7 +210,7 @@ class CompareStoresTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             self.assertIn("run logs directory is unavailable", output.getvalue())
-            self.assertIn("stores reproduce identically", output.getvalue())
+            self.assertIn("output hashes match", output.getvalue())
 
     def test_conflicting_catalog_tags_are_reported_as_ambiguous(self):
         with tempfile.TemporaryDirectory() as temporary:

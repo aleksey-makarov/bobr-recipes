@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Catch reproducibility issues: find builds that produced different output from
-the same inputs across two stores.
-
-Compare two bobr stores.
+"""Compare outputs for matching build keys across two bobr stores.
 
 Usage:
     bobr-compare-stores.py STORE_A STORE_B [options]
@@ -12,15 +9,7 @@ What it does (never aborts on a mismatch -- it reports and continues):
   2. Compares the set of Build Keys (builds/<key>); reports keys present in
      only one store.
   3. On the build keys present in BOTH, compares the produced object hash.
-     A divergence is classified as:
-       - ROOT     : the build's inputs (input object hashes) are identical in
-                    both stores, yet the output differs -> the build step
-                    itself is non-deterministic here.
-       - inherited: the inputs already differ -> divergence comes from upstream.
-       - unknown  : at least one object record is not valid provenance for the
-                    mapping, so the two cases cannot be distinguished safely.
-     Root divergences are the actionable ones and are reported in detail,
-     including which files inside the object differ.
+     Reports divergent outputs and, by default, the files that differ.
 
 Exit code: 0 if no object-hash divergences or unreadable mappings are found
 among common build keys, else 1.
@@ -30,9 +19,6 @@ Store layout used:
   logs/<run-id>/recipe-catalog.json
                                   recipe names and builder tags
   builds/<build_key>              symlink -> ../objects/<object_hash>
-  object-records/<object_hash>.json
-                                  optional build provenance used to classify
-                                  output divergences
   object-refs/<name>              symlink -> ../objects/<object_hash>
   objects/<obj_hash>              either an fs-tree manifest (newline-delimited
                                   JSON file: schema header then one entry per
@@ -62,7 +48,6 @@ from pathlib import Path
 # CPU. The work is pure I/O, so threads overlap it even under the GIL; the
 # number is a latency-hiding factor, not a parallelism one.
 DEFAULT_READERS = 48
-HEX64 = re.compile(r"[0-9a-f]{64}")
 OBJECT_TARGET = re.compile(r"\.\./objects/([0-9a-f]{64})")
 RUN_CONTEXT_SCHEMA = "bobr-run-context-v2"
 RECIPE_CATALOG_SCHEMA = "bobr-recipe-catalog-v1"
@@ -227,17 +212,9 @@ def load_mappings(
     store: Path,
     keys,
     readers: int,
-) -> tuple[dict[str, dict], dict[str, str]]:
-    """Read build mappings and optional matching object records.
-
-    ``object_hash`` comes only from the canonical mapping symlink. ``inputs``
-    is populated only when the object record names both this hash and this
-    build key. Object records describe the first writer of an object, so a
-    neutral or shared record is not valid provenance for every mapping that
-    happens to reach the same object.
-    """
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Read object hashes from canonical build mapping symlinks."""
     builds = store / "builds"
-    records = store / "object-records"
     ordered = sorted(keys)
 
     def read_one(key: str):
@@ -249,44 +226,9 @@ def load_mappings(
         if match is None:
             return None, f"non-canonical mapping target {target!r}"
 
-        object_hash = match.group(1)
-        mapping = {
-            "object_hash": object_hash,
-            "inputs": None,
-            "provenance_error": None,
-        }
-        record_path = records / f"{object_hash}.json"
-        try:
-            record = json.loads(record_path.read_text())
-        except OSError as error:
-            mapping["provenance_error"] = f"cannot read object record: {error}"
-            return mapping, None
-        except json.JSONDecodeError as error:
-            mapping["provenance_error"] = f"invalid object record JSON: {error}"
-            return mapping, None
+        return match.group(1), None
 
-        if not isinstance(record, dict):
-            mapping["provenance_error"] = "object record is not a JSON object"
-        elif record.get("schema") != "bobr-object-record-v4":
-            mapping["provenance_error"] = "object record has an unknown schema"
-        elif record.get("object_hash") != object_hash:
-            mapping["provenance_error"] = "object record names a different object hash"
-        elif record.get("build_key") != key:
-            mapping["provenance_error"] = (
-                "object record belongs to a different build key"
-            )
-        else:
-            inputs = record.get("inputs")
-            if not isinstance(inputs, list) or not all(
-                isinstance(value, str) and HEX64.fullmatch(value)
-                for value in inputs
-            ):
-                mapping["provenance_error"] = "object record has invalid inputs"
-            else:
-                mapping["inputs"] = inputs
-        return mapping, None
-
-    mappings: dict[str, dict] = {}
+    mappings: dict[str, str] = {}
     errors: dict[str, str] = {}
     for key, result in zip(ordered, _read_many(ordered, read_one, readers)):
         mapping, error = result
@@ -301,8 +243,7 @@ def load_oh_to_name(store: Path, readers: int) -> dict[str, str]:
     """object_hash -> recipe name, from object-refs/<name> symlinks.
 
     Each ref is a symlink to ``../objects/<object_hash>``, so the object hash
-    is the basename of the link target. (The old object-record-refs/ dir was
-    removed from the store layout in mbuild c8ad6d6.)
+    is the basename of the link target.
     """
     mapping: dict[str, str] = {}
     refs = store / "object-refs"
@@ -501,9 +442,9 @@ class Resolver:
 
     def name(self, build_key: str) -> str:
         for sv in self.stores:
-            mapping = sv.mappings.get(build_key)
-            if mapping and mapping["object_hash"] in sv.oh_to_name:
-                return sv.oh_to_name[mapping["object_hash"]]
+            object_hash = sv.mappings.get(build_key)
+            if object_hash is not None and object_hash in sv.oh_to_name:
+                return sv.oh_to_name[object_hash]
         return f"(unnamed {build_key[:12]})"
 
     def tag(self, name: str) -> str:
@@ -537,7 +478,7 @@ class StoreView:
             self.context_source,
         ) = load_build_contexts(path, readers)
         self.build_keys = load_build_keys(path)
-        self.mappings: dict[str, dict] = {}
+        self.mappings: dict[str, str] = {}
         self.mapping_errors: dict[str, str] = {}
         self._oh_to_name: dict[str, str] | None = None
         self._name_to_tags: dict[str, set[str]] | None = None
@@ -657,83 +598,35 @@ def diff_files(a: StoreView, b: StoreView, oh_a: str, oh_b: str,
 
 
 def compare_objects(a: StoreView, b: StoreView, common: set[str],
-                    show_files: bool, max_files: int,
-                    show_inherited: bool) -> int:
+                    show_files: bool, max_files: int) -> int:
     section("object hashes (common build keys)")
     resolver = Resolver([a, b])
-    roots, inherited, unknown = [], [], []
+    divergent = []
     unreadable = []
-    for bk in common:
-        if bk not in a.mappings or bk not in b.mappings:
-            unreadable.append(bk)
-            continue
-        ha, hb = a.mappings[bk], b.mappings[bk]
-        if ha["object_hash"] == hb["object_hash"]:
-            continue
-        if ha["inputs"] is None or hb["inputs"] is None:
-            unknown.append(bk)
-        elif ha["inputs"] == hb["inputs"]:
-            roots.append(bk)
-        else:
-            inherited.append(bk)
+    for build_key in common:
+        if build_key not in a.mappings or build_key not in b.mappings:
+            unreadable.append(build_key)
+        elif a.mappings[build_key] != b.mappings[build_key]:
+            divergent.append(build_key)
 
-    total = len(roots) + len(inherited) + len(unknown)
-    if total == 0 and not unreadable:
+    if not divergent and not unreadable:
         print(f"  no divergences: all {len(common)} common build keys match.")
         return 0
 
-    print(f"  divergent: {total} of {len(common)}  "
-          f"(roots={len(roots)}, inherited={len(inherited)}, "
-          f"unknown={len(unknown)})")
-    if unreadable:
-        print(f"  unreadable mappings: {len(unreadable)}")
-
-    def describe(bk: str) -> tuple[str, str]:
-        name = resolver.name(bk)
-        return name, resolver.tag(name)
-
-    section(f"ROOT divergences ({len(roots)})  [same inputs, different output]")
-    if not roots:
-        print("  none.")
-    for bk in sorted(roots, key=lambda k: describe(k)[0]):
-        name, tag = describe(bk)
-        print(f"  * {name}  [{tag}]")
-        print(f"      build_key: {bk}")
-        print(f"      A: {a.mappings[bk]['object_hash']}")
-        print(f"      B: {b.mappings[bk]['object_hash']}")
+    print(f"  divergent: {len(divergent)} of {len(common)}")
+    for build_key in sorted(divergent, key=lambda key: (resolver.name(key), key)):
+        name = resolver.name(build_key)
+        hash_a = a.mappings[build_key]
+        hash_b = b.mappings[build_key]
+        print(f"  * {name}  [{resolver.tag(name)}]")
+        print(f"      build_key: {build_key}")
+        print(f"      A: {hash_a}")
+        print(f"      B: {hash_b}")
         if show_files:
-            diff_files(a, b, a.mappings[bk]["object_hash"],
-                       b.mappings[bk]["object_hash"], max_files)
-
-    if show_inherited and inherited:
-        section(f"inherited divergences ({len(inherited)})")
-        for bk in sorted(inherited, key=lambda k: describe(k)[0]):
-            name, tag = describe(bk)
-            print(f"  - {name:40s} [{tag}]")
-    elif inherited:
-        section(f"inherited divergences ({len(inherited)})  "
-                "[use --inherited to list]")
-        names = sorted(describe(bk)[0] for bk in inherited)
-        print("  " + ", ".join(names))
-
-    if unknown:
-        section(f"unknown-provenance divergences ({len(unknown)})")
-        for bk in sorted(unknown, key=lambda k: describe(k)[0]):
-            name, tag = describe(bk)
-            print(f"  ? {name}  [{tag}]")
-            print(f"      build_key: {bk}")
-            print(f"      A: {a.mappings[bk]['object_hash']}")
-            print("         " + (a.mappings[bk]["provenance_error"]
-                                  or "matching object record"))
-            print(f"      B: {b.mappings[bk]['object_hash']}")
-            print("         " + (b.mappings[bk]["provenance_error"]
-                                  or "matching object record"))
-            if show_files:
-                diff_files(a, b, a.mappings[bk]["object_hash"],
-                           b.mappings[bk]["object_hash"], max_files)
+            diff_files(a, b, hash_a, hash_b, max_files)
 
     if unreadable:
-        section(f"unreadable build mappings ({len(unreadable)})")
+        section(f"unreadable mappings: {len(unreadable)}")
         for bk in sorted(unreadable):
             print(f"  ! {bk}")
             if bk in a.mapping_errors:
@@ -750,15 +643,13 @@ def compare_objects(a: StoreView, b: StoreView, common: set[str],
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Compare two bobr stores for reproducibility.")
+        description="Compare build outputs across two bobr stores.")
     parser.add_argument("store_a", type=Path)
     parser.add_argument("store_b", type=Path)
     parser.add_argument("--no-files", action="store_true",
-                        help="do not list differing files for root divergences")
+                        help="do not list differing files for divergent outputs")
     parser.add_argument("--max-files", type=int, default=40,
-                        help="max differing files to print per root (default 40)")
-    parser.add_argument("--inherited", action="store_true",
-                        help="list inherited divergences one per line")
+                        help="max differing files to print per divergent output (default 40)")
     parser.add_argument("--readers", type=int, default=DEFAULT_READERS,
                         help=f"reads to keep in flight per store "
                              f"(default {DEFAULT_READERS}; 1 disables threading)")
@@ -784,8 +675,7 @@ def main() -> int:
     common = compare_build_keys(a, b)
     rc = compare_objects(a, b, common,
                          show_files=not args.no_files,
-                         max_files=args.max_files,
-                         show_inherited=args.inherited)
+                         max_files=args.max_files)
 
     warnings = [("A", warning) for warning in a.metadata_warnings]
     warnings += [("B", warning) for warning in b.metadata_warnings]
@@ -796,8 +686,8 @@ def main() -> int:
 
     section("summary")
     print(f"  exit {rc}: "
-          + ("stores reproduce identically on common build keys."
-             if rc == 0 else "object-hash divergences found (see above)."))
+          + ("output hashes match for all common build keys."
+             if rc == 0 else "divergent outputs or unreadable mappings found."))
     return rc
 
 
