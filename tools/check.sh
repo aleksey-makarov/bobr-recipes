@@ -8,7 +8,7 @@ usage() {
   cat <<'EOF'
 Usage: tools/check.sh
 
-Check formatting, shell scripts, profile and repository integration, recipe
+Check formatting, shell scripts, request configuration, recipe
 contracts, synthetic source preparation, and store-comparison behavior.
 EOF
 }
@@ -54,11 +54,8 @@ step "shell scripts"
 mapfile -d '' shell_files < <(git ls-files -z -- '*.sh')
 shellcheck "${shell_files[@]}"
 
-step "build profiles"
-tools/test/test-profile.sh
-
-step "output repository integration"
-tools/test/test-output-repository.sh
+step "request configuration"
+tools/test/test-configure.sh
 
 step "recipe contracts"
 tools/test/test-recipe-contract.sh
