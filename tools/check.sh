@@ -56,6 +56,7 @@ shellcheck "${shell_files[@]}"
 
 step "request configuration"
 tools/test/test-configure.sh
+tools/test/test-output-repository.sh
 
 step "recipe contracts"
 tools/test/test-recipe-contract.sh

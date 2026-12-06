@@ -1,6 +1,6 @@
 # The package recipes: one module per package (or per closely-knit group of
 # packages), each a function of the finished package set. This file only lists
-# them; `../recipe-set.ncl` folds the list into the set and applies overlays.
+# them; `../bobrpkgs.ncl` folds the list into the set and applies overlays.
 #
 # Keep the list sorted by path -- it is the index of what this directory holds.
 [

@@ -42,7 +42,7 @@ replacement a distinct name.
 
 ## Verification
 
-- Use targeted request lowering or `bobr-build.sh --dry-run`; never export the
+- Use targeted request lowering or `bobr-config --generate` with selected goals; never export the
   complete package set as JSON.
 - Test both the default graph and the relevant overlay replacement.  For an
   independently replaced input, keep the original and replacement reachable in

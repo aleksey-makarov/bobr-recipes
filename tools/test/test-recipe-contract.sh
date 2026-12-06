@@ -1521,7 +1521,7 @@ jq -e '
 ' <<<"${sandbox_stage_rootfs_lowering_json}" >/dev/null
 
 cat > "${tmpdir}/check-gcc-runtime-split.ncl" <<EOF_INNER
-let pkgs = (import "${repo_root}/recipe-set.ncl") [] in
+let pkgs = (import "${repo_root}/bobrpkgs.ncl") [] in
 let runtime_names = fun package =>
   std.array.map (fun dependency => dependency.name) package.deps.runtime
 in
@@ -1760,7 +1760,7 @@ jq -e '
 ' <<<"${gcc_runtime_split_json}" >/dev/null
 
 cat > "${tmpdir}/list-raw-pkgs.ncl" <<EOF_INNER
-let raw_pkgs = (import "${repo_root}/recipe-set.ncl") [] in
+let raw_pkgs = (import "${repo_root}/bobrpkgs.ncl") [] in
 std.record.fields raw_pkgs
 EOF_INNER
 attr_count="$(
@@ -1844,7 +1844,7 @@ jq -e '
 
 cat > "${tmpdir}/check-shallow-raw-pkgs.ncl" <<EOF_INNER
 let contracts = import "${contract_file}" in
-let raw_pkgs = (import "${repo_root}/recipe-set.ncl") [] in
+let raw_pkgs = (import "${repo_root}/bobrpkgs.ncl") [] in
 std.record.map
   (fun _ recipe => let checked = recipe | contracts.shallow_recipe in checked.tag)
   raw_pkgs

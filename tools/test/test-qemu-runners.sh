@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-# QEMU runners must use the workspace containing the invoked bobr-recipes path,
-# even when that checkout path is a symlink to another repository location.
+# The generated script uses the configured store through a symlinked checkout.
 
 set -euo pipefail
 
@@ -14,8 +13,7 @@ fail() {
   exit 1
 }
 
-workspace="${temporary}/workspace"
-store="${workspace}/bobr-store"
+store="${temporary}/store with spaces"
 fake_bin="${temporary}/bin"
 mkdir -p \
   "${store}/object-refs/linux-bzimage" \
@@ -23,25 +21,43 @@ mkdir -p \
   "${store}/object-refs/qemu-image" \
   "${store}/object-refs/qemu-gnome-image" \
   "${fake_bin}"
-ln -s "${repo_root}" "${workspace}/bobr-recipes"
+ln -s "${repo_root}" "${store}/bobr-recipes"
 
 printf 'kernel\n' > "${store}/object-refs/linux-bzimage/bzImage"
 printf 'initrd\n' > "${store}/object-refs/initrd/initramfs.img"
 printf 'rootfs\n' > "${store}/object-refs/qemu-image/erofs-rootfs.erofs"
 printf 'gnome rootfs\n' > "${store}/object-refs/qemu-gnome-image/erofs-rootfs.erofs"
-printf 'home\n' > "${workspace}/bobr-home.img"
 
 cat > "${fake_bin}/qemu-system-x86_64" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "${QEMU_ARGS:?}"
 EOF
-chmod +x "${fake_bin}/qemu-system-x86_64"
+cat > "${fake_bin}/mkfs.ext4" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == -q && -f "$2" ]] || exit 1
+printf 'formatted\n' >> mkfs.calls
+EOF
+chmod +x "${fake_bin}/qemu-system-x86_64" "${fake_bin}/mkfs.ext4"
+
+cd "${store}"
+cat > qemu-script.ncl <<'EOF'
+let result = (import "bobr-recipes/config.ncl") {} (import "bobr.values.toml" as 'Toml) in
+(std.array.at 3 result.outputs).content
+EOF
 
 check_runner() {
   local runner="$1" rootfs_name="$2" args_file
   args_file="${temporary}/${runner}.args"
+  cat > bobr.values.toml <<EOF
+[meta]
+work_dir = "${store}"
+entry_path = "${store}/bobr.ncl"
+[bobr.qemu]
+image = "${runner}"
+EOF
+  nickel export --format raw qemu-script.ncl > run-qemu.sh
   QEMU_ARGS="${args_file}" PATH="${fake_bin}:${PATH}" \
-    "${workspace}/bobr-recipes/tools/${runner}"
+    bash ./run-qemu.sh -name test-guest
 
   grep -Fx "${store}/object-refs/linux-bzimage/bzImage" "${args_file}" >/dev/null \
     || fail "${runner} did not use the workspace kernel"
@@ -49,11 +65,14 @@ check_runner() {
     || fail "${runner} did not use the workspace initrd"
   grep -F "file=${store}/object-refs/${rootfs_name}/erofs-rootfs.erofs," "${args_file}" >/dev/null \
     || fail "${runner} did not use the workspace rootfs"
-  grep -F "file=${workspace}/bobr-home.img," "${args_file}" >/dev/null \
-    || fail "${runner} did not use the workspace home image"
+  grep -F "file=${store}/bobr-home.img," "${args_file}" >/dev/null \
+    || fail "${runner} did not use the store home image"
+  rg -xq "test-guest" "${args_file}" || fail "${runner} did not forward arguments"
 }
 
-check_runner bobr-run-qemu.sh qemu-image
-check_runner bobr-run-qemu-gnome.sh qemu-gnome-image
+check_runner plain qemu-image
+check_runner gnome qemu-gnome-image
+[[ "$(cat mkfs.calls)" == formatted ]] || fail "home image was formatted more than once"
+[[ "$(stat -c %s bobr-home.img)" == 1073741824 ]] || fail "home image size is incorrect"
 
 echo "QEMU runner tests passed"

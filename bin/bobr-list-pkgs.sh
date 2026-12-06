@@ -1,45 +1,27 @@
 #!/usr/bin/env bash
 
-# Lists what there is to build: attribute name, recipe name, and the original
-# (pre-lowering) tag, one per line. Use it to pick a target for bobr-build.sh.
-#
-# Usage:
-#   bobr-list-pkgs.sh [PROFILE.ncl]
-#
-#   PROFILE.ncl   a build profile (default: ./bobr.ncl, if it exists)
-#
-# It reads the same final package set as the build driver. Without a profile it
-# falls back to `bobrpkgs []`.
-
+# List goal attributes, recipe names, and builder tags without lowering recipes.
 set -euo pipefail
-
-die() {
-  echo "bobr-list-pkgs.sh: $*" >&2
-  exit 2
-}
 
 script_path="$(readlink -f "${BASH_SOURCE[0]}")"
 recipes_root="$(cd "$(dirname "${script_path}")/.." && pwd)"
 
-[ "$#" -le 1 ] || die "usage: $(basename "$0") [PROFILE.ncl]"
-
-profile_path="${1:-bobr.ncl}"
-if [ -e "${profile_path}" ]; then
-  profile_path="$(realpath -e -- "${profile_path}")"
-elif [ "$#" -ge 1 ]; then
-  die "no build profile at '${1}'"
-else
-  profile_path=""
+if [[ "$#" -gt 1 ]]; then
+  echo "usage: ${0##*/} [ENTRY.ncl]" >&2
+  exit 2
 fi
 
-if [ -n "${profile_path}" ]; then
-  pkgs_expr="$(cat <<EOF_PKGS
-let contracts = import "${recipes_root}/profiles/contracts.ncl" in
-let profile | contracts.Profile = import "${profile_path}" in profile.pkgs
-EOF_PKGS
-)"
+nickel_path() {
+  jq -rn --arg path "$1" '$path | @json | split("%") | join("\\%")'
+}
+
+if [[ "$#" -eq 1 || -e bobr.ncl ]]; then
+  entry="$(realpath -e -- "${1:-bobr.ncl}")"
+  entry="$(nickel_path "${entry}")"
+  pkgs_expr="((import ${entry}).evaluate {}).package_set"
 else
-  pkgs_expr="(import \"${recipes_root}/bobrpkgs.ncl\") []"
+  package_set="$(nickel_path "${recipes_root}/bobrpkgs.ncl")"
+  pkgs_expr="(import ${package_set}) []"
 fi
 
 nickel export --format raw <<EOF_LIST

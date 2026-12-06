@@ -13,33 +13,27 @@
 # - `goals`: non-empty ordered array of recipe values from that package set
 #
 # The returned value has this outer shape:
-# - `schema` from `request-schema.ncl`
+# - `schema` from `request/schema.ncl`
 # - `store = store_path`
 # - ordered `goals`, acquisition `limits`, normalized `secondaries`
 # - `nodes` and `goals` lowered from the selected recipe values
-let request_schema = import "request-schema.ncl" in
+let request_schema = import "request/schema.ncl" in
 let recipe = import "recipe-lib.ncl" in
-let profile_contracts = import "profiles/contracts.ncl" in
+let contracts = import "request/contracts.ncl" in
 let RequestArgs = {
   store_path | String,
   recipes_path | String,
   pkgs | Dyn,
   goals | Array Dyn,
-  progress | profile_contracts.ProgressPolicy | default = { mode = "auto" },
-  limits
-    | {
-      per_host_default | Number | default = 0,
-      per_host | { _ : Number } | default = {},
-      max_connections | Number | default = 0,
-      max_local_jobs | Number | default = 0,
-    }
-    | default
-    = {},
+  jobs | contracts.Jobs | default = 0,
+  quiet | Bool | default = false,
+  progress | contracts.ProgressPolicy | default = { mode = "auto" },
+  limits | contracts.Limits | default = {},
   secondaries
     | {
       repository_cache | String | default = "",
       providers
-        | Array profile_contracts.SecondaryProvider
+        | Array contracts.SecondaryProvider
         | default
         = [],
     }
@@ -89,7 +83,7 @@ let request | RequestArgs -> Dyn = fun args =>
       )
     in
     let normalize_provider = fun raw_provider =>
-      let provider = profile_contracts.validate_secondary_provider raw_provider in
+      let provider = contracts.validate_secondary_provider raw_provider in
       let has_local = std.record.has_field "local" provider in
       let backend_path =
         if has_local then
@@ -189,6 +183,8 @@ let request | RequestArgs -> Dyn = fun args =>
         },
         nodes = lowered_graph.nodes,
       }
+      & (if args.jobs == 0 then {} else { jobs = args.jobs })
+      & (if args.quiet then { quiet = true } else {})
 in
 
 request
