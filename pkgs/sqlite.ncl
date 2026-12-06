@@ -1,7 +1,7 @@
 # SQLite (autoconf amalgamation). Needed by colord (it requires sqlite3 at
 # configure even with the daemon off). Library only -- CLI readline off, no
 # other deps. SQLite's tarball URL embeds the release year and a packed version
-# number X YY ZZ 00 (e.g. 3.53.3 -> 3530300). Configure version, release year,
+# number X YY ZZ 00 (e.g. 3.54.1 -> 3540100). Configure version, release year,
 # and hash through `pkgs.sqlite_src`.
 let pad2 = fun s => if std.string.length s == 1 then "0%{s}" else s in
 let autoconf_num = fun version =>
@@ -11,11 +11,11 @@ in
 
 fun pkgs =>
   let sqlite_src = {
-    version | default = "3.53.3",
+    version | default = "3.54.1",
     release_year | default = "2026",
     name = "sqlite-src-%{version}",
     tag = "Source",
-    object_hash | default = "c917d7db16648ec95f714974ace5e5dcf46b7dc70e26600a0a102a3141125db0",
+    object_hash | default = "926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e",
     origin = {
       tag = "Http",
       url = "https://www.sqlite.org/%{release_year}/sqlite-autoconf-%{autoconf_num version}.tar.gz",

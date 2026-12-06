@@ -1717,7 +1717,7 @@ jq -e '
   and (.networkmanager_runtime | index("polkit-126")) != null
   and (.polkit_runtime | index("dbus-1.16.2")) != null
   and (.upower_runtime | index("systemd-libs-260.1")) == null
-  and (.colord_runtime | index("sqlite-3.53.3")) == null
+  and (.colord_runtime | all(startswith("sqlite-") | not))
   and (.colord_runtime | index("libgudev-238")) == null
   and (.colord_gtk_runtime | index("lcms2-2.17")) == null
   and (.gcr_runtime | index("libtasn1-4.21.0")) == null

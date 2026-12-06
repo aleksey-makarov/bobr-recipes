@@ -67,11 +67,11 @@ let base_packages = package_set [] in
 EOF_NICKEL
 
 jq -e '
-  .original.source.version == "3.53.3"
+  .original.source.version == "3.54.1"
   and .original.source.release_year == "2026"
-  and .original.source.name == "sqlite-src-3.53.3"
-  and .original.source.origin.url == "https://www.sqlite.org/2026/sqlite-autoconf-3530300.tar.gz"
-  and .original.name == "sqlite-3.53.3"
+  and .original.source.name == "sqlite-src-3.54.1"
+  and .original.source.origin.url == "https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz"
+  and .original.name == "sqlite-3.54.1"
   and .original.input == .original.source
   and (.original.has_version | not)
   and (.original.has_hash | not)

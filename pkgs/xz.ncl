@@ -4,10 +4,10 @@ let br = import "../build-rootfs.ncl" in
 fun pkgs =>
   # Configure version and hash through pkgs.xz_src.
   let xz_src = {
-    version | default = "5.8.1",
+    version | default = "5.8.5",
     name = "xz-src-%{version}",
     tag = "Source",
-    object_hash | default = "0b54f79df85912504de0b14aec7971e3f964491af1812d83447005807513cd9e",
+    object_hash | default = "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2",
     origin = {
       tag = "Http",
       url = "https://github.com/tukaani-project/xz/releases/download/v%{version}/xz-%{version}.tar.xz",
