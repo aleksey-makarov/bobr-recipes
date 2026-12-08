@@ -9,7 +9,7 @@ mkdir -p "${store}" "${temporary}/bin"
 cd -- "${store}"
 ln -s -- "${recipes}" bobr-recipes
 cat > scripts.ncl <<'NICKEL'
-let outputs = ((import "bobr-recipes/config.ncl") {} (import "bobr.values.toml" as 'Toml)).outputs in
+let outputs = ((import "bobr-recipes/config.ncl") {} (import "bobr.values.ncl")).outputs in
 [ (std.array.at 1 outputs).content, (std.array.at 2 outputs).content ]
 NICKEL
 
@@ -39,17 +39,18 @@ touch "${CALLS}" "signing ' key" "potato CA.pem"
 
 generate() {
   local name="$1" create_bucket="${2:-false}"
-  cat > bobr.values.toml <<EOF_TOML
-[meta]
-work_dir = "${store}"
-entry_path = "${store}/bobr.ncl"
-[bobr.publish]
-repository = "${name}"
-signing_key = "signing ' key"
-create_bucket_if_missing = ${create_bucket}
-[bobr.repositories.providers.potato.remote]
-ca_bundle = "potato CA.pem"
-EOF_TOML
+  cat > bobr.values.ncl <<EOF_NICKEL
+{
+  meta.work_dir = "${store}",
+  meta.entry_path = "${store}/bobr.ncl",
+  bobr.publish = {
+    repository = "${name}",
+    signing_key = "signing ' key",
+    create_bucket_if_missing = ${create_bucket},
+  },
+  bobr.repositories.providers.potato.remote.ca_bundle = "potato CA.pem",
+}
+EOF_NICKEL
   nickel export scripts.ncl > scripts.json
   jq -jr '.[0]' scripts.json > repo_prepare.sh
   jq -jr '.[1]' scripts.json > repo_publish.sh

@@ -65,10 +65,7 @@ let RemoteProviderBackendContract = {
     = "",
 }
 in
-let SecondaryProviderContract = {
-  name
-    | String
-    | doc "Unique diagnostic name within each enabled capability.",
+let ProviderCapabilities = {
   mappings
     | Bool
     | doc "Use authoritative BuildKey and ReuseKey mappings from this backend."
@@ -79,6 +76,12 @@ let SecondaryProviderContract = {
     | doc "Use verified object and fs-file content from this backend."
     | default
     = false,
+}
+in
+let SecondaryProviderContract = ProviderCapabilities & {
+  name
+    | String
+    | doc "Unique diagnostic name within each enabled capability.",
   local | LocalProviderBackendContract | optional,
   remote | RemoteProviderBackendContract | optional,
 }
@@ -102,19 +105,26 @@ let check_secondary_provider = fun entry =>
     entry
 in
 
+let GlobalLimits = {
+  per_host_default | Number | doc "Maximum concurrent downloads per host. Zero uses Bobr's default." | default = 0,
+  max_connections | Number | doc "Maximum concurrent downloads. Zero uses Bobr's default." | default = 0,
+  max_local_jobs | Number | doc "Maximum concurrent local acquisition jobs. Zero uses Bobr's default." | default = 0,
+}
+in
+
 {
   ProgressPolicy = ProgressPolicyContract,
   SecondaryProvider = SecondaryProviderContract,
+  include [ProviderCapabilities, GlobalLimits],
+  LocalProviderBackend = LocalProviderBackendContract,
+  RemoteProviderBackend = RemoteProviderBackendContract,
   validate_secondary_provider = check_secondary_provider,
   Jobs =
     std.contract.all_of [
       Number,
       std.contract.from_predicate (fun value => std.number.is_integer value && value >= 0),
     ],
-  Limits = {
-    per_host_default | Number | doc "Maximum concurrent downloads per host. Zero uses Bobr's default." | default = 0,
+  Limits = GlobalLimits & {
     per_host | { _ : Number } | doc "Download limits for specific hosts." | default = {},
-    max_connections | Number | doc "Maximum concurrent downloads. Zero uses Bobr's default." | default = 0,
-    max_local_jobs | Number | doc "Maximum concurrent local acquisition jobs. Zero uses Bobr's default." | default = 0,
   },
 }

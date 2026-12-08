@@ -41,19 +41,19 @@ chmod +x "${fake_bin}/qemu-system-x86_64" "${fake_bin}/mkfs.ext4"
 
 cd "${store}"
 cat > qemu-script.ncl <<'EOF'
-let result = (import "bobr-recipes/config.ncl") {} (import "bobr.values.toml" as 'Toml) in
+let result = (import "bobr-recipes/config.ncl") {} (import "bobr.values.ncl") in
 (std.array.at 3 result.outputs).content
 EOF
 
 check_runner() {
   local runner="$1" rootfs_name="$2" args_file
   args_file="${temporary}/${runner}.args"
-  cat > bobr.values.toml <<EOF
-[meta]
-work_dir = "${store}"
-entry_path = "${store}/bobr.ncl"
-[bobr.qemu]
-image = "${runner}"
+  cat > bobr.values.ncl <<EOF
+{
+  meta.work_dir = "${store}",
+  meta.entry_path = "${store}/bobr.ncl",
+  bobr.qemu.image = "${runner}",
+}
 EOF
   nickel export --format raw qemu-script.ncl > run-qemu.sh
   QEMU_ARGS="${args_file}" PATH="${fake_bin}:${PATH}" \

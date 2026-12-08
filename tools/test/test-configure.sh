@@ -10,16 +10,17 @@ cat > bobr.ncl <<'EOF'
 { evaluate = (import "bobr-recipes/config.ncl") {} }
 EOF
 cat > outputs.ncl <<'EOF'
-((import "bobr.ncl").evaluate (import "bobr.values.toml" as 'Toml)).outputs
+((import "bobr.ncl").evaluate (import "bobr.values.ncl")).outputs
 EOF
-cat > bobr.values.toml <<EOF
-[meta]
-work_dir = "${store}"
-entry_path = "${store}/bobr.ncl"
+cat > bobr.values.ncl <<EOF
+{
+  meta.work_dir = "${store}",
+  meta.entry_path = "${store}/bobr.ncl",
+}
 EOF
 
 nickel export <<'EOF' | jq -e 'keys == ["bobr", "meta"] and (.bobr | keys == ["build", "publish", "qemu", "repositories"])' >/dev/null
-((import "bobr.ncl").evaluate (import "bobr.values.toml" as 'Toml)).config
+((import "bobr.ncl").evaluate (import "bobr.values.ncl")).config
 EOF
 
 nickel export outputs.ncl | jq -e --arg store "${store}" '
@@ -38,36 +39,48 @@ nickel export outputs.ncl | jq -e --arg store "${store}" '
   )
 ' >/dev/null
 
-cat >> bobr.values.toml <<'EOF'
-[bobr.build]
-goals = ["zstd_src", "gzip_src"]
-[bobr.repositories]
-read = ["public", "previous", "potato"]
-[bobr.repositories.providers.public]
-mappings = false
-[bobr.repositories.providers.previous]
-content = true
-mappings = true
-[bobr.repositories.providers.previous.local]
-store = "../previous"
-transfer = "copy"
-[bobr.repositories.providers.potato.remote]
-ca_bundle = "keys/potato.pem"
+cat >> bobr.values.ncl <<'EOF'
+& {
+  bobr.build.goals = ["zstd_src", "gzip_src"],
+  bobr.build.limits.per_host = [{ host = "example.org", limit = 2 }],
+  bobr.repositories = {
+    read = ["public", "previous", "potato", "team"],
+    providers.public.mappings = false,
+    providers.local = [{
+      name = "previous",
+      content = true,
+      mappings = true,
+      store = "../previous",
+      transfer = "copy",
+    }],
+    providers.potato.remote.ca_bundle = "keys/potato.pem",
+    providers.remote = [{
+      name = "team",
+      content = true,
+      master_url = "https://repo.example/bobr/master",
+      trusted_keys = ["keys/team.pem"],
+    }],
+  },
+}
 EOF
 nickel export outputs.ncl | jq -e --arg store "${store}" '
   .[0].content
   | [.goals[] as $id | .nodes[$id].name | split("-")[:2]] == [["zstd", "src"], ["gzip", "src"]]
+  and .limits == {per_host: {"example.org": 2}}
   and [.secondaries.providers[] | [.name, .capability]] == [
     ["public", "content"], ["previous", "mappings"], ["previous", "content"],
-    ["potato", "mappings"], ["potato", "content"]
+    ["potato", "mappings"], ["potato", "content"], ["team", "content"]
   ]
   and .secondaries.providers[2].backend == {
     kind: "local", store: ($store + "/../previous"), transfer: "copy"
   }
   and .secondaries.providers[3].backend.ca_bundle == ($store + "/keys/potato.pem")
+  and .secondaries.providers[5].backend == {
+    kind: "remote", master_url: "https://repo.example/bobr/master", trusted_keys: [$store + "/keys/team.pem"]
+  }
 ' >/dev/null
 
-sed -i 's/\["zstd_src", "gzip_src"\]/["unknown_test_goal"]/' bobr.values.toml
+sed -i 's/\["zstd_src", "gzip_src"\]/["unknown_test_goal"]/' bobr.values.ncl
 if nickel export outputs.ncl > /dev/null 2> error.log; then
   echo "unexpected success for an unknown goal" >&2
   exit 1
@@ -85,7 +98,7 @@ let Module = import "bobr-recipes/config/lib/module.ncl" in
   },
 }
 EOF
-sed -i '/^goals = /d' bobr.values.toml
+sed -i '/^  bobr\.build\.goals = /d' bobr.values.ncl
 "${recipes}/bin/bobr-list-pkgs.sh" | rg '^custom[[:space:]]+gzip-src-' >/dev/null
 nickel export outputs.ncl | jq -e '
   .[0].content | [.goals[] as $id | .nodes[$id].name | startswith("gzip-src-")] == [true]

@@ -4,6 +4,26 @@ let repositories = import "repositories.ncl" in
 let shell_script = import "shell-script.ncl" in
 let contracts = import "../request/contracts.ncl" in
 
+let HostLimit = {
+  host | String | doc "Host this limit applies to." | default = "example.org",
+  limit
+    | std.number.Nat
+    | std.contract.from_predicate (fun limit => limit > 0)
+    | doc "Maximum concurrent downloads from this host."
+    | default
+    = 1,
+} in
+let BuildLimits = contracts.GlobalLimits & {
+  per_host | Array HostLimit | doc "Download limits for specific hosts." | default = [],
+} in
+let request_limits = fun { per_host = overrides, ..global } =>
+  global & {
+    per_host = overrides
+      |> std.array.map (fun { host, limit } => { field = host, value = limit })
+      |> std.record.from_array,
+  }
+in
+
 {
   module =
     (
@@ -12,7 +32,7 @@ let contracts = import "../request/contracts.ncl" in
           goals | Array String | doc "Package-set attributes to build, in order." | default = ["gzip_src"],
           jobs | contracts.Jobs | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
           quiet | Bool | doc "Suppress the live build progress display." | default = false,
-          limits | contracts.Limits | default = {},
+          limits | BuildLimits | default = {},
           progress | contracts.ProgressPolicy | default = { mode = "auto" },
         },
         Schema.bobr.qemu.image
@@ -48,7 +68,7 @@ let contracts = import "../request/contracts.ncl" in
                 bobr.build.goals,
             jobs = bobr.build.jobs,
             quiet = bobr.build.quiet,
-            limits = bobr.build.limits,
+            limits = request_limits bobr.build.limits,
             progress = bobr.build.progress,
             secondaries.providers = repositories.read_providers store_path bobr.repositories,
           },

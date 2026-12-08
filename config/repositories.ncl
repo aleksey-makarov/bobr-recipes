@@ -1,5 +1,6 @@
 let Module = import "lib/module.ncl" in
 let shell_script = import "shell-script.ncl" in
+let contracts = import "../request/contracts.ncl" in
 
 let PositiveInteger =
   std.contract.all_of [
@@ -51,40 +52,72 @@ let absolute = fun store path =>
   if path == "" || std.string.is_match "^/" path then path else "%{store}/%{path}"
 in
 
+let default_trusted_keys = ["bobr-recipes/signing-key-1.pub.pem"] in
+let LocalProvider = contracts.ProviderCapabilities & contracts.LocalProviderBackend & {
+  name | String | doc "Name used in the read list." | default = "previous",
+  store | default = "../bobr-store",
+  transfer | default = "copy",
+} in
+let RemoteBackend = contracts.RemoteProviderBackend & {
+  master_url | default = "https://example.org/bobr/master",
+  trusted_keys | default = default_trusted_keys,
+} in
+let RemoteProvider = contracts.ProviderCapabilities & RemoteBackend & {
+  name | String | doc "Name used in the read list." | default = "team",
+} in
+let PresetProvider = contracts.ProviderCapabilities & { remote | RemoteBackend } in
+
 let default_provider = fun preset =>
   {
     mappings | priority -50 = true,
     content | priority -50 = true,
     remote = {
       master_url | priority -50 = preset.data_url ++ "master",
-      trusted_keys | priority -50 = ["bobr-recipes/signing-key-1.pub.pem"],
+      trusted_keys | priority -50 = default_trusted_keys,
       ca_bundle | priority -50 = preset.ca_bundle,
     },
   }
 in
 
-let resolve_provider = fun store overrides =>
-  let resolve = absolute store in
-  let providers = std.record.map (fun _ preset => default_provider preset) presets & overrides in
+let resolve_remote = fun store remote =>
+  {
+    master_url = remote.master_url,
+    trusted_keys = std.array.map (absolute store) remote.trusted_keys,
+    ca_bundle = absolute store remote.ca_bundle,
+  }
+in
+
+let resolve_provider = fun store_path settings =>
+  let built_in =
+    std.record.fields presets
+    |> std.array.map (fun name =>
+      let { mappings, content, remote = backend } = std.record.get name settings in
+      { include [name, mappings, content], remote = resolve_remote store_path backend }
+    )
+  in
+  let local = settings.local |> std.array.map (fun provider =>
+    let { name, mappings, content, transfer, .. } = provider in
+    {
+      include [name, mappings, content],
+      local =
+        { store = absolute store_path provider.store }
+        & (if content then { include transfer } else {}),
+    }
+  ) in
+  let remote = settings.remote |> std.array.map (fun provider =>
+    let { name, mappings, content, .. } = provider in
+    { include [name, mappings, content], remote = resolve_remote store_path provider }
+  ) in
+  let providers =
+    (built_in @ local @ remote)
+    |> std.array.map (fun provider => { field = provider.name, value = provider })
+    |> std.record.from_array
+  in
   fun name =>
     if !std.record.has_field name providers then
       std.fail_with "Unknown secondary provider '%{name}'"
     else
-      let provider = std.record.get name providers & { include name } in
-      if std.record.has_field "local" provider then
-        provider & { local.store | force = resolve provider.local.store }
-      else if std.record.has_field "remote" provider then
-        let original_remote = provider.remote in
-        provider
-        & {
-          remote.trusted_keys | force = std.array.map resolve original_remote.trusted_keys,
-          remote.ca_bundle | force =
-            resolve (
-              if std.record.has_field "ca_bundle" original_remote then original_remote.ca_bundle else ""
-            ),
-        }
-      else
-        provider
+      std.record.get name providers
 in
 
 {
@@ -92,7 +125,12 @@ in
     {
       Schema.bobr.repositories = {
         read | Array String | doc "Repositories and local stores to read, in lookup order." | default = [],
-        providers | { _ : Dyn } | doc "Additional named providers and overrides for public or potato." | default = {},
+        providers = {
+          public | PresetProvider,
+          potato | PresetProvider,
+          local | Array LocalProvider | doc "Additional local store providers." | default = [],
+          remote | Array RemoteProvider | doc "Additional remote repository providers." | default = [],
+        },
       },
       Schema.bobr.publish = {
         repository
@@ -106,7 +144,7 @@ in
         create_bucket_if_missing | Bool | doc "Allow repo_prepare.sh to initialize a missing bucket." | default = false,
         rotation | RotationPolicy | default = {},
       },
-      config = {},
+      config.bobr.repositories.providers = std.record.map (fun _ preset => default_provider preset) presets,
     } | Module,
 
   read_providers = fun store settings =>
@@ -114,7 +152,7 @@ in
 
   output = fun store publish settings filename command =>
     let name = publish.repository in
-    let published_provider = resolve_provider store settings.providers name in
+    let remote = resolve_remote store (std.record.get name settings.providers).remote in
     let preset = std.record.get name presets in
     let resolve = absolute store in
     {
@@ -138,8 +176,8 @@ in
                   repo_region = preset.region,
                   repo_data_url = preset.data_url,
                   repo_master_url = preset.data_url ++ "master",
-                  repo_trusted_keys = published_provider.remote.trusted_keys,
-                  repo_ca_bundle = published_provider.remote.ca_bundle,
+                  repo_trusted_keys = remote.trusted_keys,
+                  repo_ca_bundle = remote.ca_bundle,
                   repo_aws_profile = "bobr-%{name}",
                   repo_credentials_file = resolve publish.credentials_file,
                   repo_signing_key = resolve publish.signing_key,
