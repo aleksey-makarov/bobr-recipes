@@ -53,18 +53,29 @@ let absolute = fun store path =>
 in
 
 let default_trusted_keys = ["bobr-recipes/signing-key-1.pub.pem"] in
-let LocalProvider = contracts.ProviderCapabilities & contracts.LocalProviderBackend & {
-  name | String | doc "Name used in the read list." | default = "previous",
-  store | default = "../bobr-store",
-  transfer | default = "copy",
-} in
-let RemoteBackend = contracts.RemoteProviderBackend & {
-  master_url | default = "https://example.org/bobr/master",
-  trusted_keys | default = default_trusted_keys,
-} in
-let RemoteProvider = contracts.ProviderCapabilities & RemoteBackend & {
-  name | String | doc "Name used in the read list." | default = "team",
-} in
+let LocalProvider =
+  contracts.ProviderCapabilities
+  & contracts.LocalProviderBackend
+  & {
+    name | String | doc "Name used in the read list." | default = "previous",
+    store | default = "../bobr-store",
+    transfer | default = "copy",
+  }
+in
+let RemoteBackend =
+  contracts.RemoteProviderBackend
+  & {
+    master_url | default = "https://example.org/bobr/master",
+    trusted_keys | default = default_trusted_keys,
+  }
+in
+let RemoteProvider =
+  contracts.ProviderCapabilities
+  & RemoteBackend
+  & {
+    name | String | doc "Name used in the read list." | default = "team",
+  }
+in
 let PresetProvider = contracts.ProviderCapabilities & { remote | RemoteBackend } in
 
 let default_provider = fun preset =>
@@ -95,19 +106,25 @@ let resolve_provider = fun store_path settings =>
       { include [name, mappings, content], remote = resolve_remote store_path backend }
     )
   in
-  let local = settings.local |> std.array.map (fun provider =>
-    let { name, mappings, content, transfer, .. } = provider in
-    {
-      include [name, mappings, content],
-      local =
-        { store = absolute store_path provider.store }
-        & (if content then { include transfer } else {}),
-    }
-  ) in
-  let remote = settings.remote |> std.array.map (fun provider =>
-    let { name, mappings, content, .. } = provider in
-    { include [name, mappings, content], remote = resolve_remote store_path provider }
-  ) in
+  let local =
+    settings.local
+    |> std.array.map (fun provider =>
+      let { name, mappings, content, transfer, .. } = provider in
+      {
+        include [name, mappings, content],
+        local =
+          { store = absolute store_path provider.store }
+          & (if content then { include transfer } else {}),
+      }
+    )
+  in
+  let remote =
+    settings.remote
+    |> std.array.map (fun provider =>
+      let { name, mappings, content, .. } = provider in
+      { include [name, mappings, content], remote = resolve_remote store_path provider }
+    )
+  in
   let providers =
     (built_in @ local @ remote)
     |> std.array.map (fun provider => { field = provider.name, value = provider })

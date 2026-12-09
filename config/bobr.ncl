@@ -12,13 +12,19 @@ let HostLimit = {
     | doc "Maximum concurrent downloads from this host."
     | default
     = 1,
-} in
-let BuildLimits = contracts.GlobalLimits & {
-  per_host | Array HostLimit | doc "Download limits for specific hosts." | default = [],
-} in
+}
+in
+let BuildLimits =
+  contracts.GlobalLimits
+  & {
+    per_host | Array HostLimit | doc "Download limits for specific hosts." | default = [],
+  }
+in
 let request_limits = fun { per_host = overrides, ..global } =>
-  global & {
-    per_host = overrides
+  global
+  & {
+    per_host =
+      overrides
       |> std.array.map (fun { host, limit } => { field = host, value = limit })
       |> std.record.from_array,
   }

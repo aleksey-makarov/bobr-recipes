@@ -78,13 +78,15 @@ let ProviderCapabilities = {
     = false,
 }
 in
-let SecondaryProviderContract = ProviderCapabilities & {
-  name
-    | String
-    | doc "Unique diagnostic name within each enabled capability.",
-  local | LocalProviderBackendContract | optional,
-  remote | RemoteProviderBackendContract | optional,
-}
+let SecondaryProviderContract =
+  ProviderCapabilities
+  & {
+    name
+      | String
+      | doc "Unique diagnostic name within each enabled capability.",
+    local | LocalProviderBackendContract | optional,
+    remote | RemoteProviderBackendContract | optional,
+  }
 in
 let check_secondary_provider = fun entry =>
   let has_local = std.record.has_field "local" entry in
@@ -124,7 +126,9 @@ in
       Number,
       std.contract.from_predicate (fun value => std.number.is_integer value && value >= 0),
     ],
-  Limits = GlobalLimits & {
-    per_host | { _ : Number } | doc "Download limits for specific hosts." | default = {},
-  },
+  Limits =
+    GlobalLimits
+    & {
+      per_host | { _ : Number } | doc "Download limits for specific hosts." | default = {},
+    },
 }
