@@ -42,11 +42,10 @@ in
           progress | contracts.ProgressPolicy | default = { mode = "auto" },
         },
         Schema.bobr.qemu.image
-          | String
-          | std.contract.from_predicate (fun image => image == "plain" || image == "gnome")
-          | doc "Image to boot with run-qemu.sh (plain or gnome)."
+          | [| 'plain, 'gnome |]
+          | doc "Image to boot. plain = base system, gnome = GNOME desktop."
           | default
-          = "plain",
+          = 'plain,
         config = {},
       }
       & repositories.module
@@ -89,7 +88,7 @@ in
           shell_script {
             library = "%{store_path}/bobr-recipes/config/run-qemu.sh",
             command = "run_qemu",
-            variables = { qemu_store = store_path, qemu_image = bobr.qemu.image },
+            variables = { qemu_store = store_path, qemu_image = std.to_string bobr.qemu.image },
           },
       },
     ],
