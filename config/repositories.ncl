@@ -1,25 +1,25 @@
 let Module = import "lib/module.ncl" in
-let contracts = import "../request/contracts.ncl" in
 
 let absolute = fun store path =>
-  if path == "" || std.string.is_match "^/" path then path else "%{store}/%{path}"
+  if std.string.is_match "^/" path then path else "%{store}/%{path}"
 in
 
-let LocalProvider =
-  contracts.LocalProviderBackend
-  & {
-    name | String | doc "Name used to select this local store." | default = "previous",
-    store | default = "../bobr-store",
-    transfer | default = "hardlink",
-  }
+let LocalProvider = {
+  name | String | doc "Name used to select this local store." | default = "previous",
+  store | String | doc "Read-only bobr store path, resolved relative to the store." | default = "../bobr-store",
+  transfer
+    | String
+    | std.contract.from_predicate (fun policy => policy == "hardlink" || policy == "copy")
+    | doc "Use `hardlink` on matching filesystems or `copy` for independent inodes."
+    | default
+    = "hardlink",
+}
 in
-let ProviderUse =
-  contracts.ProviderCapabilities
-  & {
-    name | String | doc "Name of a local store or a registered remote." | default = "public",
-    mappings | priority -50 = true,
-    content | priority -50 = true,
-  }
+let ProviderUse = {
+  name | String | doc "Name of a local store or a registered remote." | default = "public",
+  mappings | Bool | doc "Use authoritative BuildKey and ReuseKey mappings from this backend." | priority -50 = true,
+  content | Bool | doc "Use verified object and fs-file content from this backend." | priority -50 = true,
+}
 in
 
 let remote_master_url = fun remote =>
@@ -41,16 +41,20 @@ let remote_master_url = fun remote =>
 in
 
 let resolve_remote = fun remote =>
-  {
-    master_url = remote_master_url remote,
-    trusted_keys_pem = remote.trusted_keys_pem,
-  }
-  & (
-    if std.record.has_field "ca_bundle_pem" remote then
-      { ca_bundle_pem = remote.ca_bundle_pem }
-    else
-      {}
-  )
+  if std.array.length remote.trusted_keys_pem == 0 then
+    std.fail_with "remote provider '%{remote.name}' requires at least one trusted key"
+  else
+    {
+      kind = "remote",
+      master_url = remote_master_url remote,
+      trusted_keys_pem = remote.trusted_keys_pem,
+    }
+    & (
+      if std.record.has_field "ca_bundle_pem" remote then
+        { ca_bundle_pem = remote.ca_bundle_pem }
+      else
+        {}
+    )
 in
 
 let backends = fun settings =>
@@ -69,19 +73,33 @@ in
 let resolve_provider = fun store_path providers { name, mappings, content } =>
   if !std.record.has_field name providers then
     std.fail_with "Unknown secondary provider '%{name}'"
+  else if name == "" then
+    std.fail_with "secondary provider name must not be empty"
+  else if !mappings && !content then
+    std.fail_with "secondary provider '%{name}' must enable mappings, content, or both"
   else
-    { include [name, mappings, content] }
-    & (
+    let backend_for =
       std.record.get name providers
       |> match {
-        'Remote backend => { remote = resolve_remote backend },
-        'Local backend =>
-          {
-            local =
-              { store = absolute store_path backend.store }
-              & (if content then { transfer = backend.transfer } else {}),
-          },
+        'Remote remote =>
+          let backend = resolve_remote remote in
+          fun _ => backend,
+        'Local local =>
+          if local.store == "" then
+            std.fail_with "Local secondary provider '%{name}' needs a store path"
+          else
+            let backend = { kind = "local", store = absolute store_path local.store } in
+            fun capability =>
+              backend & (if capability == "content" then { transfer = local.transfer } else {}),
       }
+    in
+    let capabilities =
+      (if mappings then ["mappings"] else [])
+      @ (if content then ["content"] else [])
+    in
+    capabilities
+    |> std.array.map (fun capability =>
+      { include [name, capability], backend = backend_for capability }
     )
 in
 
@@ -117,6 +135,6 @@ in
       (
         std.seq
           (unique_usage "content" selected)
-          (std.array.map (resolve_provider store providers) selected)
+          (std.array.flatten (std.array.map (resolve_provider store providers) selected))
       ),
 }
