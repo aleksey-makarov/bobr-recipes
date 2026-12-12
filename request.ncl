@@ -85,39 +85,10 @@ let request | RequestArgs -> Dyn = fun args =>
     let normalize_provider = fun raw_provider =>
       let provider = contracts.validate_secondary_provider raw_provider in
       let has_local = std.record.has_field "local" provider in
-      let backend_path =
-        if has_local then
-          provider.local.store
-        else
-          std.array.first provider.remote.trusted_keys
-      in
-      if !std.string.is_match "^/" backend_path then
-        std.fail_with "request.ncl: secondary provider '%{provider.name}' paths must be absolute"
-      else if !has_local
-      && std.array.length (
-        std.array.filter
-          (fun path => !std.string.is_match "^/" path)
-          provider.remote.trusted_keys
-      ) != 0 then
-        std.fail_with "request.ncl: remote provider '%{provider.name}' trusted-key paths must be absolute"
-      else if !has_local
-      && provider.remote.ca_bundle != ""
-      && !std.string.is_match "^/" provider.remote.ca_bundle then
-        std.fail_with "request.ncl: remote provider '%{provider.name}' CA bundle path must be absolute"
+      if has_local && !std.string.is_match "^/" provider.local.store then
+        std.fail_with "request.ncl: secondary provider '%{provider.name}' store path must be absolute"
       else
-        let remote_backend =
-          {
-            kind = "remote",
-            master_url = provider.remote.master_url,
-            trusted_keys = provider.remote.trusted_keys,
-          }
-          & (
-            if provider.remote.ca_bundle == "" then
-              {}
-            else
-              { ca_bundle = provider.remote.ca_bundle }
-          )
-        in
+        let remote_backend = { kind = "remote" } & provider.remote in
         let mapping_backend =
           if has_local then
             { kind = "local", store = provider.local.store }

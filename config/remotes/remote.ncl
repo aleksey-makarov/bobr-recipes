@@ -13,12 +13,12 @@ let Remote = {
   data_addressing
     | [| 'VirtualHosted, 'PathStyle |]
     | doc "Placement of the bucket name in object download URLs.",
-  trusted_keys
+  trusted_keys_pem
     | Array String
-    | doc "Trusted Ed25519 public keys for the repository master, resolved relative to the store.",
-  ca_bundle
+    | doc "Trusted Ed25519 public keys for the repository master, in PEM format.",
+  ca_bundle_pem
     | String
-    | doc "Path to a custom TLS CA bundle, relative to the store if needed."
+    | doc "Additional trusted TLS CA certificates in PEM format."
     | optional,
 }
 in

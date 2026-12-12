@@ -22,13 +22,14 @@ EOF
 nickel export <<'EOF' | jq -e '
   keys == ["bobr", "meta"]
   and (.bobr | keys == ["build", "qemu", "repositories"])
+  and .bobr.build.goals == ["world"]
   and .bobr.qemu == "plain"
-  and .bobr.repositories == {local: [], use: []}
+  and .bobr.repositories == {local: [], use: [{name: "public", mappings: true, content: true}]}
 ' >/dev/null
 ((import "bobr.ncl").evaluate (import "bobr.values.ncl")).config
 EOF
 
-nickel export outputs.ncl | jq -e --arg store "${store}" '
+nickel export <<'EOF' | jq -e --arg store "${store}" '
   map(.path) == (
     ["request.json", "run-qemu.sh"] | map($store + "/" + .)
   )
@@ -37,18 +38,30 @@ nickel export outputs.ncl | jq -e --arg store "${store}" '
   and (.[0] |
     .path == ($store + "/request.json") and .format == "json"
     and (.content |
-      .schema == "bobr-request-v7" and .store == $store
+      .schema == "bobr-request-v8" and .store == $store
       and .progress == {mode: "auto"}
-      and .secondaries.providers == []
+      and [.secondaries.providers[] | [.name, .capability]] == [["public", "mappings"], ["public", "content"]]
       and (has("logs") or has("work") or has("run_id") | not)
       and [.goals[] as $id | .nodes[$id] | .tag == "Source" and (.name | startswith("gzip-src-"))] == [true]
     )
   )
 ' >/dev/null
+let values = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
+((import "bobr.ncl").evaluate values).outputs
+EOF
+
+nickel export <<'EOF' | jq -e '. == []' >/dev/null
+let values = (import "bobr.values.ncl") & {
+  bobr.build.goals = ["gzip_src"],
+  bobr.repositories.use = [],
+} in
+let result = (import "bobr.ncl").evaluate values in
+(std.array.first result.outputs).content.secondaries.providers
+EOF
 
 nickel export <<'EOF' | jq -e '. == [{mode: "summary"}, {mode: "fixed", max_lines: 8}]' >/dev/null
 let evaluate = (import "bobr.ncl").evaluate in
-let profile = import "bobr.values.ncl" in
+let profile = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
 [0, 5]
 |> std.array.map (fun rows =>
   let result = evaluate (profile & { bobr.build.progress_rows = 'Some rows }) in
@@ -64,7 +77,6 @@ cat >> bobr.values.ncl <<'EOF'
     local = [{
       name = "previous",
       store = "../previous",
-      transfer = "copy",
     }],
     use = [
       { name = "previous", content = false },
@@ -75,28 +87,28 @@ cat >> bobr.values.ncl <<'EOF'
   },
 }
 EOF
-nickel export outputs.ncl | jq -e --arg store "${store}" '
+nickel export outputs.ncl | jq -e --arg store "${store}" \
+  --rawfile key bobr-recipes/config/remotes/signing-key-1.pub.pem \
+  --rawfile ca bobr-recipes/config/remotes/local-repository-ca.cert.pem '
   .[0].content
   | [.goals[] as $id | .nodes[$id].name | split("-")[:2]] == [["zstd", "src"], ["gzip", "src"]]
   and .limits == {per_host: {"example.org": 2}}
   and (
-    [$store + "/bobr-recipes/config/remotes/signing-key-1.pub.pem"] as $keys
+    [$key] as $keys
     | {kind: "local", store: ($store + "/../previous")} as $local
-    | {kind: "remote", master_url: "https://192.168.0.169:7070/bobr/master", trusted_keys: $keys,
-        ca_bundle: ($store + "/bobr-recipes/config/remotes/local-repository-ca.cert.pem")} as $potato
+    | {kind: "remote", master_url: "https://192.168.0.169:7070/bobr/master", trusted_keys_pem: $keys,
+        ca_bundle_pem: $ca} as $potato
     | .secondaries.providers == [
         {name: "previous", capability: "mappings", backend: $local},
         {name: "public", capability: "content", backend: {
-          kind: "remote", master_url: "https://bobr.nbg1.your-objectstorage.com/master", trusted_keys: $keys
+          kind: "remote", master_url: "https://bobr.nbg1.your-objectstorage.com/master", trusted_keys_pem: $keys
         }},
         {name: "potato", capability: "mappings", backend: $potato},
         {name: "potato", capability: "content", backend: $potato},
-        {name: "previous", capability: "content", backend: ($local + {transfer: "copy"})}
+        {name: "previous", capability: "content", backend: ($local + {transfer: "hardlink"})}
       ]
   )
 ' >/dev/null
-test -f bobr-recipes/config/remotes/signing-key-1.pub.pem
-test -f bobr-recipes/config/remotes/local-repository-ca.cert.pem
 
 check_invalid_selection() {
   local selection="$1" message="$2"
@@ -125,33 +137,38 @@ rg --quiet "Unknown build goal 'unknown_test_goal'" error.log
 
 # Exercise the same package set for listing and request generation, with a
 # local overlay, a custom default goal, and a registered remote.
+mkdir extensions
+cp bobr-recipes/config/remotes/signing-key-1.pub.pem extensions/team.pub.pem
+cat > extensions/team.ncl <<'EOF'
+let register = import "../bobr-recipes/config/remotes/remote.ncl" in
+register {
+  name = "team",
+  host = "2001:db8::1",
+  port = 8443,
+  bucket = "team-bobr",
+  region = "team",
+  data_addressing = 'PathStyle,
+  trusted_keys_pem = [import "team.pub.pem" as 'Text],
+}
+EOF
 cat > bobr.ncl <<'EOF'
 let Module = import "bobr-recipes/config/lib/module.ncl" in
-let register = import "bobr-recipes/config/remotes/remote.ncl" in
 {
   evaluate = (import "bobr-recipes/config.ncl") {
     overlays = [fun final prev => { custom = prev.gzip_src }],
     modules = [
       { config.bobr.build.goals | priority -50 = ["custom"] } | Module,
-      register {
-        name = "team",
-        host = "2001:db8::1",
-        port = 8443,
-        bucket = "team-bobr",
-        region = "team",
-        data_addressing = 'PathStyle,
-        trusted_keys = ["keys/team.pem"],
-      },
+      import "extensions/team.ncl",
     ],
   },
 }
 EOF
 sed -i '/^  bobr\.build\.goals = /d' bobr.values.ncl
 "${recipes}/bin/bobr-list-pkgs.sh" | rg '^custom[[:space:]]+gzip-src-' >/dev/null
-nickel export <<'EOF' | jq -e --arg store "${store}" '
+nickel export <<'EOF' | jq -e --rawfile key extensions/team.pub.pem '
   [.goals[] as $id | .nodes[$id].name | startswith("gzip-src-")] == [true]
   and .secondaries.providers == [{name: "team", capability: "content", backend: {
-    kind: "remote", master_url: "https://[2001:db8::1]:8443/team-bobr/master", trusted_keys: [$store + "/keys/team.pem"]
+    kind: "remote", master_url: "https://[2001:db8::1]:8443/team-bobr/master", trusted_keys_pem: [$key]
   }}]
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {

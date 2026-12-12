@@ -36,7 +36,7 @@ in
     (
       {
         Schema.bobr.build = {
-          goals | Array String | doc "Package-set attributes to build, in order." | default = ["gzip_src"],
+          goals | Array String | doc "Package-set attributes to build, in order." | default = ["world"],
           jobs | contracts.Jobs | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
           quiet | Bool | doc "Suppress the live build progress display." | default = false,
           limits | BuildLimits | default = {},

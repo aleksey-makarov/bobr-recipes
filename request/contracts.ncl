@@ -24,14 +24,13 @@ let RemoteProviderBackendContract = {
   master_url
     | String
     | doc "Absolute HTTPS URL of the signed repository master.",
-  trusted_keys
+  trusted_keys_pem
     | Array String
-    | doc "Pinned master signing keys, resolved relative to the store.",
-  ca_bundle
+    | doc "Pinned master signing keys in PEM format.",
+  ca_bundle_pem
     | String
-    | doc "Optional HTTPS CA bundle, resolved relative to the store."
-    | default
-    = "",
+    | doc "Additional trusted TLS CA certificates in PEM format."
+    | optional,
 }
 in
 let ProviderCapabilities = {
@@ -70,7 +69,7 @@ let check_secondary_provider = fun entry =>
     std.fail_with "local content provider '%{entry.name}' requires a transfer policy"
   else if has_local && !entry.content && std.record.has_field "transfer" entry.local then
     std.fail_with "local mapping provider '%{entry.name}' must not specify a transfer policy"
-  else if has_remote && std.array.length entry.remote.trusted_keys == 0 then
+  else if has_remote && std.array.length entry.remote.trusted_keys_pem == 0 then
     std.fail_with "remote provider '%{entry.name}' requires at least one trusted key"
   else
     entry

@@ -10,7 +10,7 @@ let LocalProvider =
   & {
     name | String | doc "Name used to select this local store." | default = "previous",
     store | default = "../bobr-store",
-    transfer | default = "copy",
+    transfer | default = "hardlink",
   }
 in
 let ProviderUse =
@@ -40,12 +40,17 @@ let remote_master_url = fun remote =>
   }
 in
 
-let resolve_remote = fun store remote =>
+let resolve_remote = fun remote =>
   {
     master_url = remote_master_url remote,
-    trusted_keys = std.array.map (absolute store) remote.trusted_keys,
-    ca_bundle = absolute store (std.record.get_or "ca_bundle" "" remote),
+    trusted_keys_pem = remote.trusted_keys_pem,
   }
+  & (
+    if std.record.has_field "ca_bundle_pem" remote then
+      { ca_bundle_pem = remote.ca_bundle_pem }
+    else
+      {}
+  )
 in
 
 let backends = fun settings =>
@@ -69,7 +74,7 @@ let resolve_provider = fun store_path providers { name, mappings, content } =>
     & (
       std.record.get name providers
       |> match {
-        'Remote backend => { remote = resolve_remote store_path backend },
+        'Remote backend => { remote = resolve_remote backend },
         'Local backend =>
           {
             local =
@@ -99,7 +104,7 @@ in
     {
       Schema.bobr.repositories = {
         local | Array LocalProvider | doc "Local stores available for reuse." | default = [],
-        use | Array ProviderUse | doc "Providers and capabilities to use, in lookup order." | default = [],
+        use | Array ProviderUse | doc "Providers and capabilities to use, in lookup order." | default = [{}],
       },
       config = {},
     } | Module,

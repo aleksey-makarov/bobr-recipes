@@ -6,6 +6,6 @@ register {
   bucket = "bobr",
   region = "us-east-1",
   data_addressing = 'PathStyle,
-  trusted_keys = ["bobr-recipes/config/remotes/signing-key-1.pub.pem"],
-  ca_bundle = "bobr-recipes/config/remotes/local-repository-ca.cert.pem",
+  trusted_keys_pem = [ import "signing-key-1.pub.pem" as 'Text],
+  ca_bundle_pem = import "local-repository-ca.cert.pem" as 'Text,
 }
