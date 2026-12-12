@@ -1,39 +1,8 @@
 let FixedProgressLines =
   std.contract.all_of [
-    Number,
-    std.contract.from_predicate (fun value => std.number.is_integer value && value >= 4),
+    std.number.Nat,
+    std.contract.from_predicate (fun value => value >= 4),
   ]
-in
-let TaggedUnion = fun discriminator =>
-  fun variants =>
-    std.contract.custom (fun label value =>
-      if !std.is_record value then
-        'Error { message = "expected a record" }
-      else if !std.record.has_field discriminator value then
-        'Error { message = "missing discriminator field '%{discriminator}'" }
-      else
-        let tag = std.record.get discriminator value in
-        if !std.is_string tag then
-          'Error { message = "discriminator field '%{discriminator}' must be a string" }
-        else if std.record.has_field tag variants then
-          std.contract.check (std.record.get tag variants) label value
-        else
-          'Error {
-            message = "unknown %{discriminator} '%{tag}'; expected one of: %{std.string.join ", " (std.record.fields variants)}",
-          }
-    )
-in
-let ProgressPolicyContract =
-  TaggedUnion
-    "mode"
-    {
-      auto = { mode | std.contract.Equal "auto" },
-      summary = { mode | std.contract.Equal "summary" },
-      fixed = {
-        mode | std.contract.Equal "fixed",
-        max_lines | FixedProgressLines,
-      },
-    }
 in
 let LocalTransferPolicyContract =
   std.contract.all_of [
@@ -115,7 +84,7 @@ let GlobalLimits = {
 in
 
 {
-  ProgressPolicy = ProgressPolicyContract,
+  ProgressPolicy = [| 'Auto, 'Summary, 'Fixed FixedProgressLines |],
   SecondaryProvider = SecondaryProviderContract,
   include [ProviderCapabilities, GlobalLimits],
   LocalProviderBackend = LocalProviderBackendContract,

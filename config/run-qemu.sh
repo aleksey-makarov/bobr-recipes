@@ -26,8 +26,8 @@ run_qemu() {
       rootfs_name=qemu-image
       guest_options=(-machine q35 -m 2048 -display none)
       ;;
-    gnome)
-      rootfs_name=qemu-gnome-image
+    gnome|weston)
+      rootfs_name="qemu-${qemu_image}-image"
       guest_options=(
         -object 'memory-backend-memfd,id=mem,size=4096M,share=on'
         -machine 'q35,memory-backend=mem' -m 4096

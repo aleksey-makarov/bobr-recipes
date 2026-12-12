@@ -1,8 +1,9 @@
-let Remote = import "remote-type.ncl" in
-{
+let register = import "remote.ncl" in
+register {
   name = "public",
   host = "nbg1.your-objectstorage.com",
   bucket = "bobr",
   region = "nbg1",
   data_addressing = 'VirtualHosted,
-} | Remote
+  trusted_keys = ["bobr-recipes/config/remotes/signing-key-1.pub.pem"],
+}

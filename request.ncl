@@ -27,7 +27,7 @@ let RequestArgs = {
   goals | Array Dyn,
   jobs | contracts.Jobs | default = 0,
   quiet | Bool | default = false,
-  progress | contracts.ProgressPolicy | default = { mode = "auto" },
+  progress | contracts.ProgressPolicy | default = 'Auto,
   limits | contracts.Limits | default = {},
   secondaries
     | {
@@ -172,7 +172,13 @@ let request | RequestArgs -> Dyn = fun args =>
         schema = request_schema,
         store = store_path,
         goals = lowered_graph.goals,
-        progress = args.progress,
+        progress =
+          args.progress
+          |> match {
+            'Auto => { mode = "auto" },
+            'Summary => { mode = "summary" },
+            'Fixed max_lines => { mode = "fixed", include max_lines },
+          },
         limits = request_limits,
         secondaries = {
           repository_cache = resolved_repository_cache,

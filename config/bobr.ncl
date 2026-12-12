@@ -1,5 +1,6 @@
 let request = import "../request.ncl" in
 let Module = import "lib/module.ncl" in
+let { Option } = import "lib/option.ncl" in
 let repositories = import "repositories.ncl" in
 let shell_script = import "shell-script.ncl" in
 let contracts = import "../request/contracts.ncl" in
@@ -39,11 +40,17 @@ in
           jobs | contracts.Jobs | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
           quiet | Bool | doc "Suppress the live build progress display." | default = false,
           limits | BuildLimits | default = {},
-          progress | contracts.ProgressPolicy | default = { mode = "auto" },
+          # The editor uses Number to infer the initial value for Set.
+          progress_rows
+            | Option Number
+            | Option std.number.Nat
+            | doc "Maximum number of activity rows in live progress. Unset chooses automatically. Zero shows only status lines."
+            | default
+            = 'None,
         },
-        Schema.bobr.qemu.image
-          | [| 'plain, 'gnome |]
-          | doc "Image to boot. plain = base system, gnome = GNOME desktop."
+        Schema.bobr.qemu
+          | [| 'plain, 'gnome, 'weston |]
+          | doc "QEMU image to boot. plain = base system, gnome = GNOME desktop, weston = minimal Wayland system."
           | default
           = 'plain,
         config = {},
@@ -74,12 +81,15 @@ in
             jobs = bobr.build.jobs,
             quiet = bobr.build.quiet,
             limits = request_limits bobr.build.limits,
-            progress = bobr.build.progress,
+            progress =
+              bobr.build.progress_rows
+              |> match {
+                'None => 'Auto,
+                'Some rows => if rows == 0 then 'Summary else 'Fixed (rows + 3),
+              },
             secondaries.providers = repositories.read_providers store_path bobr.repositories,
           },
       },
-      repositories.output store_path bobr.publish bobr.repositories "repo_prepare.sh" "prepare_repository",
-      repositories.output store_path bobr.publish bobr.repositories "repo_publish.sh" "publish_repository",
       {
         path = "%{store_path}/run-qemu.sh",
         format = "text",
@@ -88,7 +98,7 @@ in
           shell_script {
             library = "%{store_path}/bobr-recipes/config/run-qemu.sh",
             command = "run_qemu",
-            variables = { qemu_store = store_path, qemu_image = std.to_string bobr.qemu.image },
+            variables = { qemu_store = store_path, qemu_image = std.to_string bobr.qemu },
           },
       },
     ],
