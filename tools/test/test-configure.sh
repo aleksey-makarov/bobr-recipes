@@ -59,15 +59,27 @@ let result = (import "bobr.ncl").evaluate values in
 (std.array.first result.outputs).content.secondaries.providers
 EOF
 
-nickel export <<'EOF' | jq -e '. == [{mode: "summary"}, {mode: "fixed", max_lines: 8}]' >/dev/null
+nickel export <<'EOF' | jq -e '
+  . == [{mode: "summary"}, {mode: "fixed", max_lines: 4}, {mode: "fixed", max_lines: 8}]
+' >/dev/null
 let evaluate = (import "bobr.ncl").evaluate in
 let profile = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
-[0, 5]
-|> std.array.map (fun rows =>
-  let result = evaluate (profile & { bobr.build.progress_rows = 'Some rows }) in
+['Summary, 'Fixed 1, 'Fixed null]
+|> std.array.map (fun progress =>
+  let result = evaluate (profile & { bobr.build.progress = progress }) in
   (std.array.first result.outputs).content.progress
 )
 EOF
+
+if nickel export >/dev/null 2> error.log <<'EOF'
+let values = (import "bobr.values.ncl") & { bobr.build.progress = 'Fixed 0 } in
+let result = (import "bobr.ncl").evaluate values in
+(std.array.first result.outputs).content.progress
+EOF
+then
+  printf 'unexpected success for Fixed with zero activity rows\n' >&2
+  exit 1
+fi
 
 cat >> bobr.values.ncl <<'EOF'
 & {

@@ -1,8 +1,17 @@
 let recipe = import "../recipe-lib.ncl" in
 let Module = import "lib/module.ncl" in
-let { Option } = import "lib/option.ncl" in
 let repositories = import "repositories.ncl" in
 let shell_script = import "shell-script.ncl" in
+
+let FixedActivityRows =
+  std.contract.custom (fun label value =>
+    let rows = if value == null then 5 else value in
+    std.contract.check
+      (std.contract.all_of [std.number.Nat, std.contract.from_predicate (fun rows => rows > 0)])
+      label
+      rows
+  )
+in
 
 let HostLimit = {
   host | String | doc "Host this limit applies to." | default = "example.org",
@@ -52,11 +61,11 @@ let request = fun store_path pkgs bobr =>
     schema = "bobr-request-v8",
     store = store_path,
     progress =
-      build.progress_rows
+      build.progress
       |> match {
-        'None => { mode = "auto" },
-        'Some rows if rows == 0 => { mode = "summary" },
-        'Some rows => { mode = "fixed", max_lines = rows + 3 },
+        'Auto => { mode = "auto" },
+        'Summary => { mode = "summary" },
+        'Fixed rows => { mode = "fixed", max_lines = rows + 3 },
       },
     limits = request_limits build.limits,
     secondaries = {
@@ -77,13 +86,11 @@ in
           jobs | std.number.Nat | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
           quiet | Bool | doc "Suppress the live build progress display." | default = false,
           limits | BuildLimits | default = {},
-          # The editor uses Number to infer the initial value for Set.
-          progress_rows
-            | Option Number
-            | Option std.number.Nat
-            | doc "Maximum number of activity rows in live progress. Unset chooses automatically. Zero shows only status lines."
+          progress
+            | [| 'Auto, 'Summary, 'Fixed FixedActivityRows |]
+            | doc "Live progress display. Auto chooses the size, Summary shows status only, and Fixed sets the number of activity rows."
             | default
-            = 'None,
+            = 'Auto,
         },
         Schema.bobr.qemu
           | [| 'plain, 'gnome, 'weston |]
