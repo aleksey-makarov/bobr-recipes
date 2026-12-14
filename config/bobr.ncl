@@ -70,7 +70,7 @@ let request = fun store_path pkgs bobr =>
     limits = request_limits build.limits,
     secondaries = {
       repository_cache = "%{store_path}/repository-cache",
-      providers = repositories.read_providers store_path bobr.repositories,
+      providers = repositories.read_providers store_path bobr.remotes bobr.repositories,
     },
   }
   & (if build.jobs == 0 then {} else { jobs = build.jobs })

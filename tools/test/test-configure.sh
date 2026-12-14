@@ -24,9 +24,14 @@ nickel export <<'EOF' | jq -e '
   and (.bobr | keys == ["build", "qemu", "repositories"])
   and .bobr.build.goals == ["qemu_gnome_image", "initrd", "linux_bzimage"]
   and .bobr.qemu == "gnome"
-  and .bobr.repositories == {local: [], use: [{name: "public", mappings: true, content: true}]}
+  and .bobr.repositories == true
 ' >/dev/null
-((import "bobr.ncl").evaluate (import "bobr.values.ncl")).config
+let cfg = ((import "bobr.ncl").evaluate (import "bobr.values.ncl")).config in
+std.record.remove "bobr" cfg & {
+  bobr = std.record.remove "repositories" cfg.bobr & {
+    repositories = cfg.bobr.repositories == ['Remote { name = "public", mappings = true, content = true }],
+  },
+}
 EOF
 
 nickel export <<'EOF' | jq -e --arg store "${store}" '
@@ -53,7 +58,7 @@ EOF
 nickel export <<'EOF' | jq -e '. == []' >/dev/null
 let values = (import "bobr.values.ncl") & {
   bobr.build.goals = ["gzip_src"],
-  bobr.repositories.use = [],
+  bobr.repositories = [],
 } in
 let result = (import "bobr.ncl").evaluate values in
 (std.array.first result.outputs).content.secondaries.providers
@@ -85,18 +90,12 @@ cat >> bobr.values.ncl <<'EOF'
 & {
   bobr.build.goals = ["zstd_src", "gzip_src"],
   bobr.build.limits.per_host = [{ host = "example.org", limit = 2 }],
-  bobr.repositories = {
-    local = [{
-      name = "previous",
-      store = "../previous",
-    }],
-    use = [
-      { name = "previous", content = false },
-      { mappings = false },
-      { name = "potato" },
-      { name = "previous", mappings = false },
-    ],
-  },
+  bobr.repositories = [
+    'Local { store = "../previous", content = false },
+    'Remote { mappings = false },
+    'Remote { name = "potato" },
+    'Local { store = "../previous", mappings = false },
+  ],
 }
 EOF
 nickel export outputs.ncl | jq -e --arg store "${store}" \
@@ -108,16 +107,17 @@ nickel export outputs.ncl | jq -e --arg store "${store}" \
   and (
     [$key] as $keys
     | {kind: "local", store: ($store + "/../previous")} as $local
+    | ("local:" + $local.store) as $local_name
     | {kind: "remote", master_url: "https://192.168.0.169:7070/bobr/master", trusted_keys_pem: $keys,
         ca_bundle_pem: $ca} as $potato
     | .secondaries.providers == [
-        {name: "previous", capability: "mappings", backend: $local},
+        {name: $local_name, capability: "mappings", backend: $local},
         {name: "public", capability: "content", backend: {
           kind: "remote", master_url: "https://bobr.nbg1.your-objectstorage.com/master", trusted_keys_pem: $keys
         }},
         {name: "potato", capability: "mappings", backend: $potato},
         {name: "potato", capability: "content", backend: $potato},
-        {name: "previous", capability: "content", backend: ($local + {transfer: "hardlink"})}
+        {name: $local_name, capability: "content", backend: ($local + {transfer: "hardlink"})}
       ]
   )
 ' >/dev/null
@@ -125,7 +125,7 @@ nickel export outputs.ncl | jq -e --arg store "${store}" \
 check_invalid_selection() {
   local selection="$1" message="$2"
   if nickel export >/dev/null 2> error.log <<EOF
-let values = (import "bobr.values.ncl") & { bobr.repositories.use | force = ${selection} } in
+let values = (import "bobr.values.ncl") & { bobr.repositories | force = ${selection} } in
 let result = (import "bobr.ncl").evaluate values in
 (std.array.first result.outputs).content.secondaries.providers
 EOF
@@ -135,10 +135,12 @@ EOF
   fi
   rg --quiet --fixed-strings -- "${message}" error.log
 }
-check_invalid_selection '[{ name = "unknown" }]' "Unknown secondary provider 'unknown'"
-check_invalid_selection '[{ mappings = false, content = false }]' "must enable mappings, content, or both"
-check_invalid_selection '[{}, { content = false }]' "selected more than once for mappings"
-check_invalid_selection '[{ mappings = false }, {}]' "selected more than once for content"
+check_invalid_selection "['Remote { name = \"unknown\" }]" "Unknown secondary provider 'unknown'"
+check_invalid_selection "['Remote { mappings = false, content = false }]" "must enable mappings, content, or both"
+check_invalid_selection "['Local { mappings = false, content = false }]" "must enable mappings, content, or both"
+check_invalid_selection "['Local { store = \"\" }]" "Local secondary provider needs a store path"
+check_invalid_selection "['Remote {}, 'Remote { content = false }]" "selected more than once for mappings"
+check_invalid_selection "['Local { mappings = false }, 'Local {}]" "selected more than once for content"
 
 sed -i 's/\["zstd_src", "gzip_src"\]/["unknown_test_goal"]/' bobr.values.ncl
 if nickel export outputs.ncl > /dev/null 2> error.log; then
@@ -184,7 +186,7 @@ nickel export <<'EOF' | jq -e --rawfile key extensions/team.pub.pem '
   }}]
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {
-  bobr.repositories.use | force = [{ name = "team", mappings = false }],
+  bobr.repositories | force = ['Remote { name = "team", mappings = false }],
 } in
 let result = (import "bobr.ncl").evaluate values in
 (std.array.first result.outputs).content

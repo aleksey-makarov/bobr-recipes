@@ -4,22 +4,24 @@ let absolute = fun store path =>
   if std.string.is_match "^/" path then path else "%{store}/%{path}"
 in
 
-let LocalProvider = {
-  name | String | doc "Name used to select this local store." | default = "previous",
-  store | String | doc "Read-only bobr store path, resolved relative to the store." | default = "../bobr-store",
-  transfer
-    | String
-    | std.contract.from_predicate (fun policy => policy == "hardlink" || policy == "copy")
-    | doc "Use `hardlink` on matching filesystems or `copy` for independent inodes."
-    | default
-    = "hardlink",
-}
-in
-let ProviderUse = {
-  name | String | doc "Name of a local store or a registered remote." | default = "public",
-  mappings | Bool | doc "Use authoritative BuildKey and ReuseKey mappings from this backend." | priority -50 = true,
-  content | Bool | doc "Use verified object and fs-file content from this backend." | priority -50 = true,
-}
+let Provider = [|
+  'Remote {
+    name | String | doc "Name of a registered remote repository." | default = "public",
+    mappings | Bool | doc "Use authoritative BuildKey and ReuseKey mappings from this backend." | default = true,
+    content | Bool | doc "Use verified object and fs-file content from this backend." | default = true,
+  },
+  'Local {
+    store | String | doc "Read-only bobr store path, resolved relative to the store." | default = "../bobr-store",
+    transfer
+      | String
+      | std.contract.from_predicate (fun policy => policy == "hardlink" || policy == "copy")
+      | doc "Use `hardlink` on matching filesystems or `copy` for independent inodes."
+      | default
+      = "hardlink",
+    mappings | Bool | doc "Use authoritative BuildKey and ReuseKey mappings from this backend." | default = true,
+    content | Bool | doc "Use verified object and fs-file content from this backend." | default = true,
+  }
+|]
 in
 
 let remote_master_url = fun remote =>
@@ -57,42 +59,10 @@ let resolve_remote = fun remote =>
     )
 in
 
-let backends = fun settings =>
-  let remotes =
-    std.record.get_or "remotes" {} settings
-    |> std.record.to_array
-    |> std.array.map (fun { field, value = backend } => { include field, value = 'Remote backend })
-  in
-  let local =
-    settings.local
-    |> std.array.map (fun provider => { field = provider.name, value = 'Local provider })
-  in
-  std.record.from_array (remotes @ local)
-in
-
-let resolve_provider = fun store_path providers { name, mappings, content } =>
-  if !std.record.has_field name providers then
-    std.fail_with "Unknown secondary provider '%{name}'"
-  else if name == "" then
-    std.fail_with "secondary provider name must not be empty"
-  else if !mappings && !content then
+let provider_entries = fun name { mappings, content, .. } backend_for =>
+  if !mappings && !content then
     std.fail_with "secondary provider '%{name}' must enable mappings, content, or both"
   else
-    let backend_for =
-      std.record.get name providers
-      |> match {
-        'Remote remote =>
-          let backend = resolve_remote remote in
-          fun _ => backend,
-        'Local local =>
-          if local.store == "" then
-            std.fail_with "Local secondary provider '%{name}' needs a store path"
-          else
-            let backend = { kind = "local", store = absolute store_path local.store } in
-            fun capability =>
-              backend & (if capability == "content" then { transfer = local.transfer } else {}),
-      }
-    in
     let capabilities =
       (if mappings then ["mappings"] else [])
       @ (if content then ["content"] else [])
@@ -103,38 +73,57 @@ let resolve_provider = fun store_path providers { name, mappings, content } =>
     )
 in
 
-let unique_usage = fun capability selected =>
-  std.array.fold_left
-    (fun seen entry =>
-      if !std.record.get capability entry then
-        seen
-      else if std.record.has_field entry.name seen then
-        std.fail_with "Secondary provider '%{entry.name}' is selected more than once for %{capability}"
+let resolve_provider = fun store_path remotes =>
+  match {
+    'Local local =>
+      if local.store == "" then
+        std.fail_with "Local secondary provider needs a store path"
       else
-        std.record.insert entry.name true seen
+        let store = absolute store_path local.store in
+        let backend = { kind = "local", include store } in
+        provider_entries
+          "local:%{store}"
+          local
+          (fun capability =>
+            backend & (if capability == "content" then { transfer = local.transfer } else {})
+          ),
+    'Remote remote =>
+      let name = remote.name in
+      if std.string.trim name == "" then
+        std.fail_with "secondary provider name must not be empty"
+      else if !std.record.has_field name remotes then
+        std.fail_with "Unknown secondary provider '%{name}'"
+      else
+        let backend = resolve_remote (std.record.get name remotes) in
+        provider_entries name remote (fun _ => backend),
+  }
+in
+
+let unique_usage = fun providers =>
+  std.array.fold_left
+    (fun seen { name, capability, .. } =>
+      let key = "%{capability}:%{name}" in
+      if std.record.has_field key seen then
+        std.fail_with "Secondary provider '%{name}' is selected more than once for %{capability}"
+      else
+        std.record.insert key true seen
     )
     {}
-    selected
+    providers
 in
 
 {
   module =
     {
-      Schema.bobr.repositories = {
-        local | Array LocalProvider | doc "Local stores available for reuse." | default = [],
-        use | Array ProviderUse | doc "Providers and capabilities to use, in lookup order." | default = [{}],
-      },
+      Schema.bobr.repositories
+        | Array Provider
+        | doc "Local and remote repositories to use, in lookup order."
+        | default
+        = ['Remote {}],
       config = {},
     } | Module,
 
-  read_providers = fun store settings =>
-    let selected = settings.use in
-    let providers = backends settings in
-    std.seq
-      (unique_usage "mappings" selected)
-      (
-        std.seq
-          (unique_usage "content" selected)
-          (std.array.flatten (std.array.map (resolve_provider store providers) selected))
-      ),
+  read_providers = fun store remotes selected =>
+    let providers = std.array.flatten (std.array.map (resolve_provider store remotes) selected) in
+    std.seq (unique_usage providers) providers,
 }
