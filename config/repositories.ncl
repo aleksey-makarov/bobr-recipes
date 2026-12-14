@@ -1,4 +1,5 @@
 let Module = import "lib/module.ncl" in
+let Remote = import "remotes/remote.ncl" in
 
 let absolute = fun store path =>
   if std.string.is_match "^/" path then path else "%{store}/%{path}"
@@ -121,6 +122,13 @@ in
         | default
         = ['Remote {}],
       config = {},
+    } | Module,
+
+  register_remote = fun remote =>
+    let remote | Remote = remote in
+    {
+      Schema.bobr.remotes | { _ : Remote } | not_exported | default = {},
+      config.bobr.remotes."%{remote.name}" = remote,
     } | Module,
 
   read_providers = fun store remotes selected =>

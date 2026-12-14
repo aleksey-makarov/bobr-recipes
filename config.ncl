@@ -2,7 +2,7 @@ let bobrpkgs = import "bobrpkgs.ncl" in
 let Module = import "config/lib/module.ncl" in
 let meta = import "config/lib/meta.ncl" in
 let bobr = import "config/bobr.ncl" in
-let remotes = (import "config/remotes/public.ncl") & (import "config/remotes/potato.ncl") in
+let remotes = (import "config/public.ncl") & (import "config/potato.ncl") in
 
 let Extensions = {
   overlays | Array Dyn | default = [],

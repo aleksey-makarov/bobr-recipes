@@ -1,5 +1,4 @@
-let Module = import "../lib/module.ncl" in
-let Remote = {
+{
   name | String | doc "Name used to select this remote.",
   host | String | doc "DNS name or IP address of the HTTPS endpoint.",
   port
@@ -21,11 +20,3 @@ let Remote = {
     | doc "Additional trusted TLS CA certificates in PEM format."
     | optional,
 }
-in
-
-fun remote =>
-  let remote | Remote = remote in
-  {
-    Schema.bobr.remotes | { _ : Remote } | not_exported | default = {},
-    config.bobr.remotes."%{remote.name}" = remote,
-  } | Module

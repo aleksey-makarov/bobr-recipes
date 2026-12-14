@@ -154,8 +154,8 @@ rg --quiet "Unknown build goal 'unknown_test_goal'" error.log
 mkdir extensions
 cp bobr-recipes/config/remotes/signing-key-1.pub.pem extensions/team.pub.pem
 cat > extensions/team.ncl <<'EOF'
-let register = import "../bobr-recipes/config/remotes/remote.ncl" in
-register {
+let { register_remote, .. } = import "../bobr-recipes/config/repositories.ncl" in
+register_remote {
   name = "team",
   host = "2001:db8::1",
   port = 8443,
