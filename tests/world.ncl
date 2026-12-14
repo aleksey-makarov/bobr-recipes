@@ -6,8 +6,8 @@
 # `host_bundle_world` -- all shipped host-side bundles and both release launcher
 # packages. It carries no bundle smoke checks.
 #
-# `world` -- all shipped artifacts, and the default build target. It contains
-# `os_world` and `host_bundle_world`, but no explicit test targets.
+# `world` -- all shipped artifacts. It contains `os_world` and
+# `host_bundle_world`, but no explicit test targets.
 let recipe = import "../recipe-lib.ncl" in
 
 fun pkgs =>

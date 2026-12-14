@@ -82,7 +82,11 @@ in
     (
       {
         Schema.bobr.build = {
-          goals | Array String | doc "Package-set attributes to build, in order." | default = ["world"],
+          goals
+            | Array String
+            | doc "Package-set attributes to build, in order."
+            | default
+            = ["qemu_gnome_image", "initrd", "linux_bzimage"],
           jobs | std.number.Nat | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
           quiet | Bool | doc "Suppress the live build progress display." | default = false,
           limits | BuildLimits | default = {},
@@ -96,7 +100,7 @@ in
           | [| 'plain, 'gnome, 'weston |]
           | doc "QEMU image to boot. plain = base system, gnome = GNOME desktop, weston = minimal Wayland system."
           | default
-          = 'plain,
+          = 'gnome,
         config = {},
       }
       & repositories.module

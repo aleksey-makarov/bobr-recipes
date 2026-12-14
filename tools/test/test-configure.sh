@@ -22,8 +22,8 @@ EOF
 nickel export <<'EOF' | jq -e '
   keys == ["bobr", "meta"]
   and (.bobr | keys == ["build", "qemu", "repositories"])
-  and .bobr.build.goals == ["world"]
-  and .bobr.qemu == "plain"
+  and .bobr.build.goals == ["qemu_gnome_image", "initrd", "linux_bzimage"]
+  and .bobr.qemu == "gnome"
   and .bobr.repositories == {local: [], use: [{name: "public", mappings: true, content: true}]}
 ' >/dev/null
 ((import "bobr.ncl").evaluate (import "bobr.values.ncl")).config
