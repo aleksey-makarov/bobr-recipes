@@ -10,21 +10,18 @@ in
 fun extensions =>
   let extensions = extensions | Extensions in
   let pkgs = bobrpkgs extensions.overlays in
-  let builtins = [
-    import "config/lib/meta.ncl",
-    (import "config/bobr.ncl") pkgs,
-    (import "config/repositories.ncl").module,
-    import "config/potato.ncl",
-    import "config/public.ncl",
-  ]
+  let modules =
+    [
+      import "config/lib/meta.ncl",
+      import "config/build.ncl",
+      { config.build.package_set = pkgs },
+      import "config/qemu.ncl",
+      import "config/potato.ncl",
+      import "config/public.ncl",
+    ]
+    @ extensions.modules
   in
-  let modules = std.array.fold_left (fun merged module => merged & module) {} (builtins @ extensions.modules) in
+  let merged = std.array.fold_left (fun acc module => acc & module) {} modules in
   fun values =>
-    let result | Module =
-      modules
-      & {
-        Schema.package_set | Dyn | not_exported,
-        config = values & { package_set = pkgs },
-      }
-    in
+    let result | Module = merged & { config = values } in
     result.config

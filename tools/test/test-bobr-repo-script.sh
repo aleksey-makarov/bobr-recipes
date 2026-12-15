@@ -51,8 +51,8 @@ let evaluate = (import "bobr-recipes/config.ncl") {} in
 let result = evaluate {
   meta.work_dir = "${output_dir}",
   meta.entry_path = "${temporary}/bobr.ncl",
-  bobr.build.goals = ["gzip_src"],
-  bobr.providers = [
+  build.goals = ["gzip_src"],
+  build.providers = [
     'Local {},
     'Remote { name = "potato", mappings = false },
     'Remote {},

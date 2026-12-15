@@ -20,16 +20,16 @@ cat > bobr.values.ncl <<EOF
 EOF
 
 nickel export <<'EOF' | jq -e '
-  keys == ["bobr", "meta"]
-  and (.bobr | keys == ["build", "providers", "qemu"])
-  and .bobr.build.goals == ["qemu_gnome_image", "initrd", "linux_bzimage"]
-  and .bobr.qemu == "gnome"
-  and .bobr.providers == true
+  keys == ["bobr", "build", "meta", "qemu"]
+  and .bobr == {}
+  and .build.goals == ["qemu_gnome_image", "initrd", "linux_bzimage"]
+  and .qemu == "gnome"
+  and .build.providers == true
 ' >/dev/null
 let cfg = (import "bobr.ncl") (import "bobr.values.ncl") in
-std.record.remove "bobr" cfg & {
-  bobr = std.record.remove "providers" cfg.bobr & {
-    providers = cfg.bobr.providers == ['Remote { name = "public", mappings = true, content = true }],
+std.record.remove "build" cfg & {
+  build = std.record.remove "providers" cfg.build & {
+    providers = cfg.build.providers == ['Remote { name = "public", mappings = true, content = true }],
   },
 }
 EOF
@@ -53,7 +53,7 @@ nickel export <<'EOF' | jq -e --arg store "${store}" '
     )
   )
 ' >/dev/null
-let values = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
+let values = (import "bobr.values.ncl") & { build.goals = ["gzip_src"] } in
 ((import "bobr.ncl") values).meta.outputs
 EOF
 
@@ -61,8 +61,8 @@ nickel export <<'EOF' | jq -e '
   keys == ["request", "run_qemu"] and .request.content.secondaries.providers == []
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {
-  bobr.build.goals = ["gzip_src"],
-  bobr.providers = [],
+  build.goals = ["gzip_src"],
+  build.providers = [],
 } in
 let result = (import "bobr.ncl") values in
 result.meta.outputs
@@ -72,16 +72,16 @@ nickel export <<'EOF' | jq -e '
   . == [{mode: "summary"}, {mode: "fixed", max_lines: 4}, {mode: "fixed", max_lines: 8}]
 ' >/dev/null
 let evaluate = import "bobr.ncl" in
-let values = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
+let values = (import "bobr.values.ncl") & { build.goals = ["gzip_src"] } in
 ['Summary, 'Fixed 1, 'Fixed null]
 |> std.array.map (fun progress =>
-  let result = evaluate (values & { bobr.build.progress = progress }) in
+  let result = evaluate (values & { build.progress = progress }) in
   result.meta.outputs.request.content.progress
 )
 EOF
 
 if nickel export >/dev/null 2> error.log <<'EOF'
-let values = (import "bobr.values.ncl") & { bobr.build.progress = 'Fixed 0 } in
+let values = (import "bobr.values.ncl") & { build.progress = 'Fixed 0 } in
 let result = (import "bobr.ncl") values in
 result.meta.outputs.request.content.progress
 EOF
@@ -92,9 +92,9 @@ fi
 
 cat >> bobr.values.ncl <<'EOF'
 & {
-  bobr.build.goals = ["zstd_src", "gzip_src"],
-  bobr.build.limits.per_host = [{ host = "example.org", limit = 2 }],
-  bobr.providers = [
+  build.goals = ["zstd_src", "gzip_src"],
+  build.limits.per_host = [{ host = "example.org", limit = 2 }],
+  build.providers = [
     'Local { store = "../previous", content = false },
     'Remote { mappings = false },
     'Remote { name = "potato" },
@@ -129,7 +129,7 @@ nickel export outputs.ncl | jq -e --arg store "${store}" \
 check_invalid_selection() {
   local selection="$1" message="$2"
   if nickel export >/dev/null 2> error.log <<EOF
-let values = (import "bobr.values.ncl") & { bobr.providers | force = ${selection} } in
+let values = (import "bobr.values.ncl") & { build.providers | force = ${selection} } in
 let result = (import "bobr.ncl") values in
 result.meta.outputs.request.content.secondaries.providers
 EOF
@@ -158,8 +158,8 @@ rg --quiet "Unknown build goal 'unknown_test_goal'" error.log
 mkdir extensions
 cp bobr-recipes/config/remotes/signing-key-1.pub.pem extensions/team.pub.pem
 cat > extensions/team.ncl <<'EOF'
-let { register_remote, .. } = import "../bobr-recipes/config/repositories.ncl" in
-register_remote {
+let { mk_remote_module, .. } = import "../bobr-recipes/config/repositories-lib.ncl" in
+mk_remote_module {
   name = "team",
   host = "2001:db8::1",
   port = 8443,
@@ -175,18 +175,18 @@ let Module = import "bobr-recipes/config/lib/module.ncl" in
   overlays = [fun final prev => { custom = prev.gzip_src }],
   modules = [
     {
-      config.bobr.build.goals | priority -50 = ["custom"],
+      config.build.goals | priority -50 = ["custom"],
       config.meta.outputs.goals = {
         path = "%{config.meta.work_dir}/goals.txt",
         format = 'Text,
-        content = std.string.join "\n" config.bobr.build.goals ++ "\n",
+        content = std.string.join "\n" config.build.goals ++ "\n",
       },
     } | Module,
     import "extensions/team.ncl",
   ],
 }
 EOF
-sed -i '/^  bobr\.build\.goals = /d' bobr.values.ncl
+sed -i '/^  build\.goals = /d' bobr.values.ncl
 "${recipes}/bin/bobr-list-pkgs.sh" | rg '^custom[[:space:]]+gzip-src-' >/dev/null
 nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/team.pub.pem '
   (.request.content |
@@ -203,19 +203,19 @@ nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/te
   )
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {
-  bobr.providers | force = ['Remote { name = "team", mappings = false }],
+  build.providers | force = ['Remote { name = "team", mappings = false }],
 } in
 let result = (import "bobr.ncl") values in
 result.meta.outputs
 EOF
 
 if nickel export >/dev/null 2> error.log <<'EOF'
-let { register_remote, .. } = import "bobr-recipes/config/repositories.ncl" in
+let { mk_remote_module, .. } = import "bobr-recipes/config/repositories-lib.ncl" in
 let team = (import "extensions/team.ncl").config.bobr.remotes.team in
-let invalid = register_remote (team & { name | force = "team/nested" }) in
+let invalid = mk_remote_module (team & { name | force = "team/nested" }) in
 let evaluate = (import "bobr-recipes/config.ncl") { modules = [invalid] } in
 let values = (import "bobr.values.ncl") & {
-  bobr.providers | force = ['Remote { name = "team/nested" }],
+  build.providers | force = ['Remote { name = "team/nested" }],
 } in
 (evaluate values).meta.outputs."repo-team/nested.sh".path
 EOF

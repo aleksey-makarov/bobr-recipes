@@ -24,7 +24,7 @@
 #
 # `test_all` -- all explicit checks: HostBundle smoke tests, rootfs closure
 # checks, and the final toolchain smoke test. Tests are deliberately outside
-# `world`; select `test_all` in `bobr.build.goals` to run them on demand or in CI.
+# `world`; select `test_all` in `build.goals` to run them on demand or in CI.
 let recipe = import "../recipe-lib.ncl" in
 
 fun pkgs =>

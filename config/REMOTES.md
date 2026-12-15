@@ -1,7 +1,7 @@
 # Repository administration
 
 From a Bobr store, generate the configuration to write one executable
-`repo-<name>.sh` for each remote selected in `bobr.providers`. The default
+`repo-<name>.sh` for each remote selected in `build.providers`. The default
 selection generates `repo-public.sh`. Previously generated scripts stay on
 disk if their remotes are removed from the selection.
 

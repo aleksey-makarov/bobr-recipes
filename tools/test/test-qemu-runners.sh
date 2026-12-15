@@ -58,7 +58,7 @@ check_runner() {
 {
   meta.work_dir = "${store}",
   meta.entry_path = "${store}/bobr.ncl",
-  bobr.qemu = '${runner},
+  qemu = '${runner},
 }
 EOF
   nickel export --format raw qemu-script.ncl > run-qemu.sh

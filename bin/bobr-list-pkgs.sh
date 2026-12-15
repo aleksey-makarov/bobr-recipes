@@ -18,7 +18,7 @@ nickel_path() {
 if [[ "$#" -eq 1 || -e bobr.ncl ]]; then
   entry="$(realpath -e -- "${1:-bobr.ncl}")"
   entry="$(nickel_path "${entry}")"
-  pkgs_expr="((import ${entry}) {}).package_set"
+  pkgs_expr="((import ${entry}) {}).build.package_set"
 else
   package_set="$(nickel_path "${recipes_root}/bobrpkgs.ncl")"
   pkgs_expr="(import ${package_set}) []"

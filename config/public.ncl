@@ -1,2 +1,2 @@
-let { register_remote, .. } = import "repositories.ncl" in
-register_remote (import "remotes/public.ncl")
+let { mk_remote_module, .. } = import "repositories-lib.ncl" in
+mk_remote_module (import "remotes/public.ncl")
