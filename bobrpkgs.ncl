@@ -10,8 +10,8 @@
 # - `final` is the final package set after all overlays
 # - `prev` is the package set after the previous overlay step
 #
-# `config.ncl` uses the final package set to generate the request for the
-# selected goals. `bin/bobr-list-pkgs.sh` lists the attributes of the same set.
+# `config/build.ncl` applies module and user overlays when generating a request.
+# `bin/bobr-list-pkgs.sh` lists the base set without overlays.
 #
 # Do not run `nickel export` on `(import "bobrpkgs.ncl") []` directly. Exporting
 # the complete package set serializes the entire fixed-point recipe graph and

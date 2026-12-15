@@ -1,31 +1,18 @@
 #!/usr/bin/env bash
 
-# List goal attributes, recipe names, and builder tags without lowering recipes.
+# List the base package set without loading a store configuration.
 set -euo pipefail
 
-script_path="$(readlink -f "${BASH_SOURCE[0]}")"
-recipes_root="$(cd "$(dirname "${script_path}")/.." && pwd)"
-
-if [[ "$#" -gt 1 ]]; then
-  echo "usage: ${0##*/} [ENTRY.ncl]" >&2
+if [[ "$#" -ne 0 ]]; then
+  echo "usage: ${0##*/}" >&2
   exit 2
 fi
 
-nickel_path() {
-  jq -rn --arg path "$1" '$path | @json | split("%") | join("\\%")'
-}
+script_path="$(readlink -f "${BASH_SOURCE[0]}")"
+cd -- "$(dirname "${script_path}")/.."
 
-if [[ "$#" -eq 1 || -e bobr.ncl ]]; then
-  entry="$(realpath -e -- "${1:-bobr.ncl}")"
-  entry="$(nickel_path "${entry}")"
-  pkgs_expr="((import ${entry}) {}).build.package_set"
-else
-  package_set="$(nickel_path "${recipes_root}/bobrpkgs.ncl")"
-  pkgs_expr="(import ${package_set}) []"
-fi
-
-nickel export --format raw <<EOF_LIST
-let pkgs = ${pkgs_expr} in
+nickel export --format raw <<'EOF_LIST'
+let pkgs = (import "bobrpkgs.ncl") [] in
 let attrs = std.array.sort std.string.compare (std.record.fields pkgs) in
 std.string.join "\n" (
   std.array.map

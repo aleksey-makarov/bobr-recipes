@@ -1,4 +1,3 @@
-let bobrpkgs = import "bobrpkgs.ncl" in
 let Module = import "config/lib/module.ncl" in
 
 let Extensions = {
@@ -9,12 +8,11 @@ in
 
 fun extensions =>
   let extensions = extensions | Extensions in
-  let pkgs = bobrpkgs extensions.overlays in
   let modules =
     [
       import "config/lib/meta.ncl",
       import "config/build.ncl",
-      { config.build.package_set = pkgs },
+      { config.build.overlay_contributions.user.overlays = extensions.overlays },
       import "config/qemu.ncl",
       import "config/potato.ncl",
       import "config/public.ncl",

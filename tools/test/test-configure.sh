@@ -22,6 +22,7 @@ EOF
 nickel export <<'EOF' | jq -e '
   keys == ["bobr", "build", "meta", "qemu"]
   and .bobr == {}
+  and (.build | has("overlay_contributions") or has("package_set") | not)
   and .build.goals == ["qemu_gnome_image", "initrd", "linux_bzimage"]
   and .qemu == "gnome"
   and .build.providers == true
@@ -87,6 +88,43 @@ then
   exit 1
 fi
 
+# Each overlay uses the preceding result, so the goal resolves only in
+# contribution order (by order, then name), followed by the user overlays.
+nickel export <<'EOF' | jq -e '. == ["gzip", "zstd"]' >/dev/null
+let evaluate = (import "bobr-recipes/config.ncl") {
+  modules = [
+    {
+      config.build.overlay_contributions.alias = {
+        order = 200,
+        overlays = [fun final prev => { alias = prev.selected }],
+      },
+    },
+    { config.build.overlay_contributions.select.overlays = [fun final prev => { selected = prev.source }] },
+    {
+      Schema.prefer_zstd | Bool | default = false,
+      config.build.overlay_contributions.choose = {
+        order = 100,
+        overlays = [
+          fun final prev => { chosen = if config.prefer_zstd then prev.zstd_src else prev.gzip_src },
+          fun final prev => { source = prev.chosen },
+        ],
+      },
+    },
+  ],
+  overlays = [
+    fun final prev => { user_alias = prev.alias },
+    fun final prev => { custom = prev.user_alias },
+  ],
+} in
+let values = (import "bobr.values.ncl") & { build.goals = ["custom"] } in
+[{}, { prefer_zstd = true }]
+|> std.array.map (fun settings =>
+  let request = (evaluate (values & settings)).meta.outputs.request.content in
+  let goal = std.array.first request.goals in
+  (std.record.get goal request.nodes).name |> std.string.split "-" |> std.array.first
+)
+EOF
+
 cat >> bobr.values.ncl <<'EOF'
 & {
   build.goals = ["zstd_src", "gzip_src"],
@@ -151,8 +189,7 @@ if nickel export outputs.ncl > /dev/null 2> error.log; then
 fi
 rg --quiet "Unknown build goal 'unknown_test_goal'" error.log
 
-# Exercise the same package set for listing and request generation, with a
-# local overlay, a custom default goal, and a registered remote.
+# Test a custom default goal and a registered remote.
 mkdir extensions
 cp bobr-recipes/config/remotes/signing-key-1.pub.pem extensions/team.pub.pem
 cat > extensions/team.ncl <<'EOF'
@@ -185,7 +222,17 @@ let Module = import "bobr-recipes/config/lib/module.ncl" in
 }
 EOF
 sed -i '/^  build\.goals = /d' bobr.values.ncl
-"${recipes}/bin/bobr-list-pkgs.sh" | rg '^custom[[:space:]]+gzip-src-' >/dev/null
+# Listing always uses the base set, even inside a configured store.
+"${recipes}/bin/bobr-list-pkgs.sh" > packages.txt
+rg --quiet '^gzip_src[[:space:]]+gzip-src-' packages.txt
+if rg --quiet '^custom[[:space:]]' packages.txt; then
+  echo "unexpected overlay in the base package list" >&2
+  exit 1
+fi
+if "${recipes}/bin/bobr-list-pkgs.sh" bobr.ncl >/dev/null 2>&1; then
+  echo "unexpected success listing packages with an entry argument" >&2
+  exit 1
+fi
 nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/team.pub.pem '
   (.request.content |
     [.goals[] as $id | .nodes[$id].name | startswith("gzip-src-")] == [true]
