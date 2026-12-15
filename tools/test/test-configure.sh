@@ -72,10 +72,10 @@ nickel export <<'EOF' | jq -e '
   . == [{mode: "summary"}, {mode: "fixed", max_lines: 4}, {mode: "fixed", max_lines: 8}]
 ' >/dev/null
 let evaluate = import "bobr.ncl" in
-let profile = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
+let values = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
 ['Summary, 'Fixed 1, 'Fixed null]
 |> std.array.map (fun progress =>
-  let result = evaluate (profile & { bobr.build.progress = progress }) in
+  let result = evaluate (values & { bobr.build.progress = progress }) in
   result.meta.outputs.request.content.progress
 )
 EOF
