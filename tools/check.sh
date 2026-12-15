@@ -57,6 +57,9 @@ shellcheck "${shell_files[@]}"
 step "request configuration"
 tools/test/test-configure.sh
 
+step "repository administration scripts"
+tools/test/test-bobr-repo-script.sh
+
 step "recipe contracts"
 tools/test/test-recipe-contract.sh
 

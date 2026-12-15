@@ -1,5 +1,6 @@
 let Module = import "lib/module.ncl" in
 let Remote = import "remotes/remote.ncl" in
+let mk_repo_script = import "mk-bobr-repo-script.ncl" in
 
 let absolute = fun store path =>
   if std.string.is_match "^/" path then path else "%{store}/%{path}"
@@ -25,22 +26,13 @@ let Provider = [|
 |]
 in
 
-let remote_master_url = fun remote =>
-  let port = if remote.port == 443 then "" else ":%{std.to_string remote.port}" in
-  let ipv6 = std.string.is_match ":" remote.host in
-  remote.data_addressing
-  |> match {
-    'VirtualHosted =>
-      if ipv6 then
-        std.fail_with "Remote '%{remote.name}' needs a DNS host for virtual-hosted addressing"
-      else
-        "https://%{remote.bucket}.%{remote.host}%{port}/master",
-    'PathStyle =>
-      let host =
-        if ipv6 && !std.string.is_match "^\\[" remote.host then "[%{remote.host}]" else remote.host
-      in
-      "https://%{host}%{port}/%{remote.bucket}/master",
-  }
+let lookup_remote = fun remotes name =>
+  if std.string.trim name == "" then
+    std.fail_with "secondary provider name must not be empty"
+  else if !std.record.has_field name remotes then
+    std.fail_with "Unknown secondary provider '%{name}'"
+  else
+    std.record.get name remotes
 in
 
 let resolve_remote = fun remote =>
@@ -49,7 +41,7 @@ let resolve_remote = fun remote =>
   else
     {
       kind = "remote",
-      master_url = remote_master_url remote,
+      master_url = remote.master_url,
       trusted_keys_pem = remote.trusted_keys_pem,
     }
     & (
@@ -89,14 +81,9 @@ let resolve_provider = fun store_path remotes =>
             backend & (if capability == "content" then { transfer = local.transfer } else {})
           ),
     'Remote remote =>
-      let name = remote.name in
-      if std.string.trim name == "" then
-        std.fail_with "secondary provider name must not be empty"
-      else if !std.record.has_field name remotes then
-        std.fail_with "Unknown secondary provider '%{name}'"
-      else
-        let backend = resolve_remote (std.record.get name remotes) in
-        provider_entries name remote (fun _ => backend),
+      let registered = lookup_remote remotes remote.name in
+      let backend = resolve_remote registered in
+      std.seq registered (provider_entries remote.name remote (fun _ => backend)),
   }
 in
 
@@ -116,7 +103,7 @@ in
 {
   module =
     {
-      Schema.bobr.repositories
+      Schema.bobr.providers
         | Array Provider
         | doc "Local and remote repositories to use, in lookup order."
         | default
@@ -134,4 +121,35 @@ in
   read_providers = fun store remotes selected =>
     let providers = std.array.flatten (std.array.map (resolve_provider store remotes) selected) in
     std.seq (unique_usage providers) providers,
+
+  script_outputs = fun store remotes selected =>
+    let names =
+      std.array.fold_left
+        (fun names =>
+          match {
+            'Local _ => names,
+            'Remote { name, .. } =>
+              if std.array.elem name names then names else names @ [name],
+          }
+        )
+        []
+        selected
+    in
+    names
+    |> std.array.map (fun name =>
+      let remote = lookup_remote remotes name in
+      std.seq
+        remote
+        (
+          if std.string.is_match "/" name then
+            std.fail_with "Remote provider '%{name}' cannot contain '/' in its script name"
+          else
+            {
+              path = "%{store}/repo-%{name}.sh",
+              format = "text",
+              executable = true,
+              content = mk_repo_script remote,
+            }
+        )
+    ),
 }

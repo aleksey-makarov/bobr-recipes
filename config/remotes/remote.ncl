@@ -19,4 +19,26 @@
     | String
     | doc "Additional trusted TLS CA certificates in PEM format."
     | optional,
+
+  # Derived URLs
+  authority | not_exported =
+    let address =
+      if std.string.is_match ":" host && !std.string.is_match "^\\[" host then
+        "[%{host}]"
+      else
+        host
+    in
+    if port == 443 then address else "%{address}:%{std.to_string port}",
+  endpoint | String = "https://%{authority}",
+  data_base_url | String =
+    data_addressing
+    |> match {
+      'PathStyle => "%{endpoint}/%{bucket}/",
+      'VirtualHosted =>
+        if std.string.is_match ":" host then
+          std.fail_with "Remote '%{name}' needs a DNS host for virtual-hosted addressing"
+        else
+          "https://%{bucket}.%{authority}/",
+    },
+  master_url | String = "%{data_base_url}master",
 }

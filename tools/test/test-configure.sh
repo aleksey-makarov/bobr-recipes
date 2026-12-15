@@ -21,25 +21,25 @@ EOF
 
 nickel export <<'EOF' | jq -e '
   keys == ["bobr", "meta"]
-  and (.bobr | keys == ["build", "qemu", "repositories"])
+  and (.bobr | keys == ["build", "providers", "qemu"])
   and .bobr.build.goals == ["qemu_gnome_image", "initrd", "linux_bzimage"]
   and .bobr.qemu == "gnome"
-  and .bobr.repositories == true
+  and .bobr.providers == true
 ' >/dev/null
 let cfg = ((import "bobr.ncl").evaluate (import "bobr.values.ncl")).config in
 std.record.remove "bobr" cfg & {
-  bobr = std.record.remove "repositories" cfg.bobr & {
-    repositories = cfg.bobr.repositories == ['Remote { name = "public", mappings = true, content = true }],
+  bobr = std.record.remove "providers" cfg.bobr & {
+    providers = cfg.bobr.providers == ['Remote { name = "public", mappings = true, content = true }],
   },
 }
 EOF
 
 nickel export <<'EOF' | jq -e --arg store "${store}" '
   map(.path) == (
-    ["request.json", "run-qemu.sh"] | map($store + "/" + .)
+    ["request.json", "run-qemu.sh", "repo-public.sh"] | map($store + "/" + .)
   )
-  and map(.format) == ["json", "text"]
-  and map(.executable) == [null, true]
+  and map(.format) == ["json", "text", "text"]
+  and map(.executable) == [null, true, true]
   and (.[0] |
     .path == ($store + "/request.json") and .format == "json"
     and (.content |
@@ -55,13 +55,16 @@ let values = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
 ((import "bobr.ncl").evaluate values).outputs
 EOF
 
-nickel export <<'EOF' | jq -e '. == []' >/dev/null
+nickel export <<'EOF' | jq -e --arg store "${store}" '
+  map(.path) == [($store + "/request.json"), ($store + "/run-qemu.sh")]
+  and .[0].content.secondaries.providers == []
+' >/dev/null
 let values = (import "bobr.values.ncl") & {
   bobr.build.goals = ["gzip_src"],
-  bobr.repositories = [],
+  bobr.providers = [],
 } in
 let result = (import "bobr.ncl").evaluate values in
-(std.array.first result.outputs).content.secondaries.providers
+result.outputs
 EOF
 
 nickel export <<'EOF' | jq -e '
@@ -90,7 +93,7 @@ cat >> bobr.values.ncl <<'EOF'
 & {
   bobr.build.goals = ["zstd_src", "gzip_src"],
   bobr.build.limits.per_host = [{ host = "example.org", limit = 2 }],
-  bobr.repositories = [
+  bobr.providers = [
     'Local { store = "../previous", content = false },
     'Remote { mappings = false },
     'Remote { name = "potato" },
@@ -125,7 +128,7 @@ nickel export outputs.ncl | jq -e --arg store "${store}" \
 check_invalid_selection() {
   local selection="$1" message="$2"
   if nickel export >/dev/null 2> error.log <<EOF
-let values = (import "bobr.values.ncl") & { bobr.repositories | force = ${selection} } in
+let values = (import "bobr.values.ncl") & { bobr.providers | force = ${selection} } in
 let result = (import "bobr.ncl").evaluate values in
 (std.array.first result.outputs).content.secondaries.providers
 EOF
@@ -179,15 +182,38 @@ let Module = import "bobr-recipes/config/lib/module.ncl" in
 EOF
 sed -i '/^  bobr\.build\.goals = /d' bobr.values.ncl
 "${recipes}/bin/bobr-list-pkgs.sh" | rg '^custom[[:space:]]+gzip-src-' >/dev/null
-nickel export <<'EOF' | jq -e --rawfile key extensions/team.pub.pem '
-  [.goals[] as $id | .nodes[$id].name | startswith("gzip-src-")] == [true]
-  and .secondaries.providers == [{name: "team", capability: "content", backend: {
-    kind: "remote", master_url: "https://[2001:db8::1]:8443/team-bobr/master", trusted_keys_pem: [$key]
-  }}]
+nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/team.pub.pem '
+  (.[0].content |
+    [.goals[] as $id | .nodes[$id].name | startswith("gzip-src-")] == [true]
+    and .secondaries.providers == [{name: "team", capability: "content", backend: {
+      kind: "remote", master_url: "https://[2001:db8::1]:8443/team-bobr/master", trusted_keys_pem: [$key]
+    }}]
+  )
+  and length == 3
+  and (.[2] |
+    .path == ($store + "/repo-team.sh") and .format == "text" and .executable
+    and (.content | contains("https://[2001:db8::1]:8443/team-bobr/master"))
+  )
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {
-  bobr.repositories | force = ['Remote { name = "team", mappings = false }],
+  bobr.providers | force = ['Remote { name = "team", mappings = false }],
 } in
 let result = (import "bobr.ncl").evaluate values in
-(std.array.first result.outputs).content
+result.outputs
 EOF
+
+if nickel export >/dev/null 2> error.log <<'EOF'
+let { register_remote, .. } = import "bobr-recipes/config/repositories.ncl" in
+let team = (import "extensions/team.ncl").config.bobr.remotes.team in
+let invalid = register_remote (team & { name | force = "team/nested" }) in
+let evaluate = (import "bobr-recipes/config.ncl") { modules = [invalid] } in
+let values = (import "bobr.values.ncl") & {
+  bobr.providers | force = ['Remote { name = "team/nested" }],
+} in
+std.array.map (fun { path, .. } => path) (evaluate values).outputs
+EOF
+then
+  printf 'accepted a slash in a remote script name\n' >&2
+  exit 1
+fi
+rg --quiet --fixed-strings -- "Remote provider 'team/nested' cannot contain '/'" error.log
