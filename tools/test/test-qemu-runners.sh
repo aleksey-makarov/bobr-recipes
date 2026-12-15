@@ -45,7 +45,7 @@ cd "${store}"
 cat > qemu-script.ncl <<'EOF'
 let values = import "bobr.values.ncl" in
 let result = (import "bobr-recipes/config.ncl") {} values in
-let script = result.outputs
+let script = std.record.values result.meta.outputs
   |> std.array.filter (fun output => output.path == "%{values.meta.work_dir}/run-qemu.sh")
   |> std.array.first in
 script.content

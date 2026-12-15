@@ -100,6 +100,38 @@ let unique_usage = fun providers =>
     providers
 in
 
+let script_outputs = fun store remotes =>
+  std.array.fold_left
+    (fun outputs =>
+      match {
+        'Local _ => outputs,
+        'Remote { name, .. } =>
+          let filename = "repo-%{name}.sh" in
+          if std.record.has_field filename outputs then
+            outputs
+          else
+            let remote = lookup_remote remotes name in
+            let output =
+              std.seq
+                remote
+                (
+                  if std.string.is_match "/" name then
+                    std.fail_with "Remote provider '%{name}' cannot contain '/' in its script name"
+                  else
+                    {
+                      path = "%{store}/%{filename}",
+                      format = 'Text,
+                      executable = true,
+                      content = mk_repo_script remote,
+                    }
+                )
+            in
+            std.record.insert filename output outputs,
+      }
+    )
+    {}
+in
+
 {
   module =
     {
@@ -108,7 +140,7 @@ in
         | doc "Local and remote repositories to use, in lookup order."
         | default
         = ['Remote {}],
-      config = {},
+      config.meta.outputs = script_outputs config.meta.work_dir config.bobr.remotes config.bobr.providers,
     } | Module,
 
   register_remote = fun remote =>
@@ -121,35 +153,4 @@ in
   read_providers = fun store remotes selected =>
     let providers = std.array.flatten (std.array.map (resolve_provider store remotes) selected) in
     std.seq (unique_usage providers) providers,
-
-  script_outputs = fun store remotes selected =>
-    let names =
-      std.array.fold_left
-        (fun names =>
-          match {
-            'Local _ => names,
-            'Remote { name, .. } =>
-              if std.array.elem name names then names else names @ [name],
-          }
-        )
-        []
-        selected
-    in
-    names
-    |> std.array.map (fun name =>
-      let remote = lookup_remote remotes name in
-      std.seq
-        remote
-        (
-          if std.string.is_match "/" name then
-            std.fail_with "Remote provider '%{name}' cannot contain '/' in its script name"
-          else
-            {
-              path = "%{store}/repo-%{name}.sh",
-              format = "text",
-              executable = true,
-              content = mk_repo_script remote,
-            }
-        )
-    ),
 }

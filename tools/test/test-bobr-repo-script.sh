@@ -59,11 +59,11 @@ let result = evaluate {
     'Remote { name = "potato", content = false },
   ],
 } in
-result.outputs |> std.array.drop_first |> std.array.drop_first
+result.meta.outputs |> std.record.filter (fun name _ => std.string.is_match "^repo-" name)
 EOF
 jq -e --arg dir "$output_dir" '
-  map(.path) == [($dir + "/repo-potato.sh"), ($dir + "/repo-public.sh")]
-  and all(.[]; .format == "text" and .executable == true)
+  (map(.path) | sort) == [($dir + "/repo-potato.sh"), ($dir + "/repo-public.sh")]
+  and all(.[]; .format == "Text" and .executable == true)
 ' "$temporary/scripts.json" >/dev/null
 
 check_call() {

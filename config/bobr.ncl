@@ -44,7 +44,7 @@ let request_limits = fun { per_host = overrides, ..global } =>
   )
 in
 
-let request = fun store_path pkgs bobr =>
+let build_request = fun store_path pkgs bobr =>
   let build = bobr.build in
   let goals =
     build.goals
@@ -105,55 +105,48 @@ let shell_script =
       )
 in
 
-{
-  module =
-    (
-      {
-        Schema.bobr.build = {
-          goals
-            | Array String
-            | doc "Package-set attributes to build, in order."
-            | default
-            = ["qemu_gnome_image", "initrd", "linux_bzimage"],
-          jobs | std.number.Nat | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
-          quiet | Bool | doc "Suppress the live build progress display." | default = false,
-          limits | BuildLimits | default = {},
-          progress
-            | [| 'Auto, 'Summary, 'Fixed FixedActivityRows |]
-            | doc "Live progress display. Auto chooses the size, Summary shows status only, and Fixed sets the number of activity rows."
-            | default
-            = 'Auto,
-        },
-        Schema.bobr.qemu
-          | [| 'plain, 'gnome, 'weston |]
-          | doc "QEMU image to boot. plain = base system, gnome = GNOME desktop, weston = minimal Wayland system."
-          | default
-          = 'gnome,
-        config = {},
-      }
-      & repositories.module
-    ) | Module,
+fun pkgs =>
+  {
+    Schema.bobr.build = {
+      goals
+        | Array String
+        | doc "Package-set attributes to build, in order."
+        | default
+        = ["qemu_gnome_image", "initrd", "linux_bzimage"],
+      jobs | std.number.Nat | doc "Maximum concurrent builders. Zero uses Bobr's default." | default = 0,
+      quiet | Bool | doc "Suppress the live build progress display." | default = false,
+      limits | BuildLimits | default = {},
+      progress
+        | [| 'Auto, 'Summary, 'Fixed FixedActivityRows |]
+        | doc "Live progress display. Auto chooses the size, Summary shows status only, and Fixed sets the number of activity rows."
+        | default
+        = 'Auto,
+    },
+    Schema.bobr.qemu
+      | [| 'plain, 'gnome, 'weston |]
+      | doc "QEMU image to boot. plain = base system, gnome = GNOME desktop, weston = minimal Wayland system."
+      | default
+      = 'gnome,
 
-  outputs = fun config pkgs =>
-    let store_path = config.meta.work_dir in
-    let bobr = config.bobr in
-    [
+    config.meta.outputs =
+      let store_path = config.meta.work_dir in
+      let bobr = config.bobr in
       {
-        path = "%{store_path}/request.json",
-        format = "json",
-        content = request store_path pkgs bobr,
+        request = {
+          path = "%{store_path}/request.json",
+          format = 'Json,
+          content = build_request store_path pkgs bobr,
+        },
+        run_qemu = {
+          path = "%{store_path}/run-qemu.sh",
+          format = 'Text,
+          executable = true,
+          content =
+            shell_script {
+              library = "%{store_path}/bobr-recipes/config/run-qemu.sh",
+              command = "run_qemu",
+              variables = { qemu_store = store_path, qemu_image = std.to_string bobr.qemu },
+            },
+        },
       },
-      {
-        path = "%{store_path}/run-qemu.sh",
-        format = "text",
-        executable = true,
-        content =
-          shell_script {
-            library = "%{store_path}/bobr-recipes/config/run-qemu.sh",
-            command = "run_qemu",
-            variables = { qemu_store = store_path, qemu_image = std.to_string bobr.qemu },
-          },
-      },
-    ]
-    @ repositories.script_outputs store_path bobr.remotes bobr.providers,
-}
+  } | Module
