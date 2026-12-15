@@ -7,10 +7,10 @@ trap 'rm -rf -- "${store}"' EXIT
 cd -- "${store}"
 ln -s -- "${recipes}" bobr-recipes
 cat > bobr.ncl <<'EOF'
-{ evaluate = (import "bobr-recipes/config.ncl") {} }
+(import "bobr-recipes/config.ncl") {}
 EOF
 cat > outputs.ncl <<'EOF'
-((import "bobr.ncl").evaluate (import "bobr.values.ncl")).meta.outputs
+((import "bobr.ncl") (import "bobr.values.ncl")).meta.outputs
 EOF
 cat > bobr.values.ncl <<EOF
 {
@@ -26,7 +26,7 @@ nickel export <<'EOF' | jq -e '
   and .bobr.qemu == "gnome"
   and .bobr.providers == true
 ' >/dev/null
-let cfg = (import "bobr.ncl").evaluate (import "bobr.values.ncl") in
+let cfg = (import "bobr.ncl") (import "bobr.values.ncl") in
 std.record.remove "bobr" cfg & {
   bobr = std.record.remove "providers" cfg.bobr & {
     providers = cfg.bobr.providers == ['Remote { name = "public", mappings = true, content = true }],
@@ -54,7 +54,7 @@ nickel export <<'EOF' | jq -e --arg store "${store}" '
   )
 ' >/dev/null
 let values = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
-((import "bobr.ncl").evaluate values).meta.outputs
+((import "bobr.ncl") values).meta.outputs
 EOF
 
 nickel export <<'EOF' | jq -e '
@@ -64,14 +64,14 @@ let values = (import "bobr.values.ncl") & {
   bobr.build.goals = ["gzip_src"],
   bobr.providers = [],
 } in
-let result = (import "bobr.ncl").evaluate values in
+let result = (import "bobr.ncl") values in
 result.meta.outputs
 EOF
 
 nickel export <<'EOF' | jq -e '
   . == [{mode: "summary"}, {mode: "fixed", max_lines: 4}, {mode: "fixed", max_lines: 8}]
 ' >/dev/null
-let evaluate = (import "bobr.ncl").evaluate in
+let evaluate = import "bobr.ncl" in
 let profile = (import "bobr.values.ncl") & { bobr.build.goals = ["gzip_src"] } in
 ['Summary, 'Fixed 1, 'Fixed null]
 |> std.array.map (fun progress =>
@@ -82,7 +82,7 @@ EOF
 
 if nickel export >/dev/null 2> error.log <<'EOF'
 let values = (import "bobr.values.ncl") & { bobr.build.progress = 'Fixed 0 } in
-let result = (import "bobr.ncl").evaluate values in
+let result = (import "bobr.ncl") values in
 result.meta.outputs.request.content.progress
 EOF
 then
@@ -130,7 +130,7 @@ check_invalid_selection() {
   local selection="$1" message="$2"
   if nickel export >/dev/null 2> error.log <<EOF
 let values = (import "bobr.values.ncl") & { bobr.providers | force = ${selection} } in
-let result = (import "bobr.ncl").evaluate values in
+let result = (import "bobr.ncl") values in
 result.meta.outputs.request.content.secondaries.providers
 EOF
   then
@@ -171,21 +171,19 @@ register_remote {
 EOF
 cat > bobr.ncl <<'EOF'
 let Module = import "bobr-recipes/config/lib/module.ncl" in
-{
-  evaluate = (import "bobr-recipes/config.ncl") {
-    overlays = [fun final prev => { custom = prev.gzip_src }],
-    modules = [
-      {
-        config.bobr.build.goals | priority -50 = ["custom"],
-        config.meta.outputs.goals = {
-          path = "%{config.meta.work_dir}/goals.txt",
-          format = 'Text,
-          content = std.string.join "\n" config.bobr.build.goals ++ "\n",
-        },
-      } | Module,
-      import "extensions/team.ncl",
-    ],
-  },
+(import "bobr-recipes/config.ncl") {
+  overlays = [fun final prev => { custom = prev.gzip_src }],
+  modules = [
+    {
+      config.bobr.build.goals | priority -50 = ["custom"],
+      config.meta.outputs.goals = {
+        path = "%{config.meta.work_dir}/goals.txt",
+        format = 'Text,
+        content = std.string.join "\n" config.bobr.build.goals ++ "\n",
+      },
+    } | Module,
+    import "extensions/team.ncl",
+  ],
 }
 EOF
 sed -i '/^  bobr\.build\.goals = /d' bobr.values.ncl
@@ -207,7 +205,7 @@ nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/te
 let values = (import "bobr.values.ncl") & {
   bobr.providers | force = ['Remote { name = "team", mappings = false }],
 } in
-let result = (import "bobr.ncl").evaluate values in
+let result = (import "bobr.ncl") values in
 result.meta.outputs
 EOF
 
