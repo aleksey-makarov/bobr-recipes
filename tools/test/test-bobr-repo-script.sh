@@ -14,7 +14,6 @@ output_dir="$temporary/generated scripts"
 store="$temporary/store with spaces"
 mkdir -- "$output_dir" "$store" "$temporary/bin"
 export MOCK_DIR="$temporary"
-secrets=/home/amakarov/home/mbuild/.config/bobr
 
 cat > "$temporary/bin/bobr-repo" <<'EOF'
 #!/usr/bin/env bash
@@ -80,6 +79,8 @@ check_args() {
   diff -u <(printf '%s\n' "$@") "$temporary/arguments"
 }
 
+export HOME="$temporary/home with spaces"
+secrets="$HOME/.config/bobr"
 cd -- "$store"
 for remote in public potato; do
   script="$output_dir/repo-$remote.sh"

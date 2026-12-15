@@ -16,8 +16,17 @@ bobr-config --generate ./bobr.ncl
 
 The script supports `init`, `prepare`, `publish`, `status`, and `gc`.
 `prepare` uses the current directory as the store unless given `--store PATH`.
-If it reports `candidate`, copy `candidate-master.public.cbor` and the script
-to the signing host, then run `./repo-public.sh publish --candidate PATH`.
-The script uses `aws-credentials` in `/home/amakarov/home/mbuild/.config/bobr`
+By default, `prepare` writes and `publish` reads `candidate-master.<name>.cbor`
+in the current directory. Use `prepare --output PATH` to change the destination.
+
+If `prepare` reports `candidate`, copy the candidate and the script to the
+signing host. Use `publish --candidate PATH` to read the file from another
+location.
+
+```sh
+./repo-public.sh publish --candidate /path/to/candidate-master.public.cbor
+```
+
+The script uses `aws-credentials` in `$HOME/.config/bobr`
 with profile `bobr-public` or `bobr-potato` by default. `publish` also uses
 `bobr-repository-signing.key.pem` from that directory.
