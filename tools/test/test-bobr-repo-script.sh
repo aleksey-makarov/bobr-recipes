@@ -55,8 +55,8 @@ let result = evaluate {
   build.providers = [
     'Local {},
     'Remote { name = "potato", mappings = false },
-    'Remote {},
-    'Remote { name = "potato", content = false },
+    'Remote { mk_script = true },
+    'Remote { name = "potato", content = false, mk_script = true },
   ],
 } in
 result.meta.outputs |> std.record.filter (fun name _ => std.string.is_match "^repo-" name)

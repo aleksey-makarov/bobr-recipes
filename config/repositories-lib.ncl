@@ -10,6 +10,7 @@ let Provider = [|
     name | String | doc "Name of a registered remote repository." | default = "public",
     mappings | Bool | doc "Use authoritative BuildKey and ReuseKey mappings from this backend." | default = true,
     content | Bool | doc "Use verified object and fs-file content from this backend." | default = true,
+    mk_script | Bool | doc "Generate repo-<name>.sh to administer this repository." | default = false,
   },
   'Local {
     store | String | doc "Read-only bobr store path, resolved relative to the store." | default = "../bobr-store",
@@ -166,9 +167,9 @@ let script_outputs = fun store remotes =>
     (fun outputs =>
       match {
         'Local _ => outputs,
-        'Remote { name, .. } =>
+        'Remote { name, mk_script, .. } =>
           let filename = "repo-%{name}.sh" in
-          if std.record.has_field filename outputs then
+          if !mk_script || std.record.has_field filename outputs then
             outputs
           else
             let remote = lookup_remote remotes name in
@@ -203,7 +204,7 @@ in
       config.bobr.remotes."%{remote.name}" = remote,
     } | Module,
 
-  read_providers = fun store remotes selected =>
+  request_providers = fun store remotes selected =>
     let providers = std.array.flatten (std.array.map (resolve_provider store remotes) selected) in
     std.seq (unique_usage providers) providers,
 }

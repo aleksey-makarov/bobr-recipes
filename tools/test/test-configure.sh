@@ -29,16 +29,13 @@ nickel export <<'EOF' | jq -e '
 let cfg = (import "bobr.ncl") (import "bobr.values.ncl") in
 std.record.remove "build" cfg & {
   build = std.record.remove "providers" cfg.build & {
-    providers = cfg.build.providers == ['Remote { name = "public", mappings = true, content = true }],
+    providers = cfg.build.providers == ['Remote { name = "public", mappings = true, content = true, mk_script = false }],
   },
 }
 EOF
 
 nickel export <<'EOF' | jq -e --arg store "${store}" '
-  keys == ["repo-public.sh", "request", "run_qemu"]
-  and (.["repo-public.sh"] |
-    .path == ($store + "/repo-public.sh") and .format == "Text" and .executable == true
-  )
+  keys == ["request", "run_qemu"]
   and (.run_qemu |
     .path == ($store + "/run-qemu.sh") and .format == "Text" and .executable == true
   )
@@ -97,7 +94,7 @@ cat >> bobr.values.ncl <<'EOF'
   build.providers = [
     'Local { store = "../previous", content = false },
     'Remote { mappings = false },
-    'Remote { name = "potato" },
+    'Remote { name = "potato", mk_script = true },
     'Local { store = "../previous", mappings = false },
   ],
 }
@@ -105,7 +102,8 @@ EOF
 nickel export outputs.ncl | jq -e --arg store "${store}" \
   --rawfile key bobr-recipes/config/remotes/signing-key-1.pub.pem \
   --rawfile ca bobr-recipes/config/remotes/local-repository-ca.cert.pem '
-  .request.content
+  select(keys == ["repo-potato.sh", "request", "run_qemu"])
+  | .request.content
   | [.goals[] as $id | .nodes[$id].name | split("-")[:2]] == [["zstd", "src"], ["gzip", "src"]]
   and .limits == {per_host: {"example.org": 2}}
   and (
@@ -203,7 +201,7 @@ nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/te
   )
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {
-  build.providers | force = ['Remote { name = "team", mappings = false }],
+  build.providers | force = ['Remote { name = "team", mappings = false, mk_script = true }],
 } in
 let result = (import "bobr.ncl") values in
 result.meta.outputs
@@ -215,7 +213,7 @@ let team = (import "extensions/team.ncl").config.bobr.remotes.team in
 let invalid = mk_remote_module (team & { name | force = "team/nested" }) in
 let evaluate = (import "bobr-recipes/config.ncl") { modules = [invalid] } in
 let values = (import "bobr.values.ncl") & {
-  build.providers | force = ['Remote { name = "team/nested" }],
+  build.providers | force = ['Remote { name = "team/nested", mk_script = true }],
 } in
 (evaluate values).meta.outputs."repo-team/nested.sh".path
 EOF

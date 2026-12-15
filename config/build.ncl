@@ -1,6 +1,6 @@
 let recipe = import "../recipe-lib.ncl" in
 let Module = import "lib/module.ncl" in
-let { Provider, read_providers, script_outputs, .. } = import "repositories-lib.ncl" in
+let { Provider, request_providers, script_outputs, .. } = import "repositories-lib.ncl" in
 
 let FixedActivityRows =
   std.contract.custom (fun label value =>
@@ -69,7 +69,7 @@ let build_request = fun store_path { build, bobr, .. } =>
     limits = request_limits build.limits,
     secondaries = {
       repository_cache = "%{store_path}/repository-cache",
-      providers = read_providers store_path bobr.remotes build.providers,
+      providers = request_providers store_path bobr.remotes build.providers,
     },
   }
   & (if build.jobs == 0 then {} else { jobs = build.jobs })

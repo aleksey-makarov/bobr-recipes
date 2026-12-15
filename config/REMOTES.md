@@ -1,9 +1,12 @@
 # Repository administration
 
-From a Bobr store, generate the configuration to write one executable
-`repo-<name>.sh` for each remote selected in `build.providers`. The default
-selection generates `repo-public.sh`. Previously generated scripts stay on
-disk if their remotes are removed from the selection.
+Set `mk_script = true` on a `'Remote` entry in `build.providers` to generate
+an executable `repo-<name>.sh` in the store. The flag defaults to `false`.
+Disabling it leaves previously generated scripts on disk.
+
+```nickel
+build.providers = ['Remote { name = "public", mk_script = true }]
+```
 
 ```sh
 bobr-config --generate ./bobr.ncl
