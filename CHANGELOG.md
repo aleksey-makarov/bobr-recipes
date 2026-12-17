@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.14
+
+- Replaced build profiles and `bobr-build.sh` with modular Nickel
+  configuration managed by `bobr-config`.
+- Combined local and remote repositories into a single ordered provider
+  list with the public repository enabled by default.
+- Added support for package overlays contributed by configuration modules.
+
 ## 0.1.13
 
 - Forwarded terminal signals to Bobr under Podman and waited for cancellation
