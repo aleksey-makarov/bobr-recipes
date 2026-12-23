@@ -40,6 +40,21 @@ without diagnosing the conflict.  An overlay that replaces only one consumer's
 input while leaving the original input reachable must therefore give the
 replacement a distinct name.
 
+## Recipe maintenance notes
+
+When adding or updating a recipe, record verified, non-obvious facts that
+will help the next maintainer.  Write a short English comment starting with
+`# AGENTS:` next to the relevant source, option, or patch.
+
+Explain where to find authoritative releases if the location is not obvious,
+or why a version constraint, patch, or workaround is necessary.  For example:
+
+    # AGENTS: Check upstream GitLab tags for releases.
+    # The GitHub mirror omits some release tags.
+
+Review nearby notes when changing a recipe.  Correct or remove stale ones.
+Do not restate the code, keep a change log, or add a note to every recipe.
+
 ## Verification
 
 - Use targeted request lowering or `bobr-config --generate` with selected goals; never export the
