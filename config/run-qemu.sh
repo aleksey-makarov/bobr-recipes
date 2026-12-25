@@ -19,29 +19,41 @@ qemu_create_home() (
 )
 
 run_qemu() {
-  local rootfs_name
-  local -a guest_options
-  case "${qemu_image}" in
+  local -a settings guest_options sockets=()
+  # Read data, not shell code. Preserve whitespace and propagate parser errors.
+  mapfile -d '' -t settings < <(
+    python3 -I "${qemu_store}/bobr-recipes/config/read-qemu.py" "${qemu_store}/qemu.json"
+  )
+  wait "$!" || qemu_die "cannot read QEMU settings"
+  local variant="${settings[0]}" memory="${settings[1]}" smp="${settings[2]}"
+  local kernel="${qemu_store}/${settings[3]}" initrd="${qemu_store}/${settings[4]}"
+  local rootfs="${qemu_store}/${settings[5]}"
+  local tty="${settings[6]}" qmp="${settings[7]}"
+
+  case "${variant}" in
     plain)
-      rootfs_name=qemu-image
-      guest_options=(-machine q35 -m 2048 -display none)
+      guest_options=(-machine q35 -m "${memory}" -display none)
       ;;
     gnome|weston)
-      rootfs_name="qemu-${qemu_image}-image"
       guest_options=(
-        -object 'memory-backend-memfd,id=mem,size=4096M,share=on'
-        -machine 'q35,memory-backend=mem' -m 4096
+        -object "memory-backend-memfd,id=mem,size=${memory}M,share=on"
+        -machine 'q35,memory-backend=mem' -m "${memory}"
         -vga none -device 'virtio-gpu-gl,blob=true,hostmem=4G,venus=true'
         -display 'sdl,gl=on' -device virtio-keyboard-pci -device virtio-tablet-pci
       )
       ;;
-    *) qemu_die "unknown image: ${qemu_image}" ;;
   esac
 
-  local refs="${qemu_store}/object-refs"
-  local kernel="${refs}/linux-bzimage/bzImage"
-  local initrd="${refs}/initrd/initramfs.img"
-  local rootfs="${refs}/${rootfs_name}/erofs-rootfs.erofs"
+  if [[ -n "${tty}" ]]; then
+    sockets+=(-serial "unix:${tty},server=on,wait=off")
+  fi
+  if [[ -n "${qmp}" ]]; then
+    sockets+=(-qmp "unix:${qmp},server=on,wait=off")
+  fi
+  if (( ${#sockets[@]} )); then
+    umask 077
+  fi
+
   local home_image="${qemu_store}/bobr-home.img" artifact
   for artifact in "${kernel}" "${initrd}" "${rootfs}"; do
     [[ -f "${artifact}" && -r "${artifact}" && -s "${artifact}" ]] ||
@@ -56,11 +68,11 @@ run_qemu() {
     qemu_die "home image must be a nonempty, readable, writable regular file: ${home_image}"
 
   exec qemu-system-x86_64 \
-    -enable-kvm -cpu host -smp 2 "${guest_options[@]}" \
+    -enable-kvm -cpu host -smp "${smp}" "${guest_options[@]}" \
     -kernel "${kernel}" -initrd "${initrd}" \
     -drive "file=${rootfs//,/,,},format=raw,if=virtio,readonly=on" \
     -drive "file=${home_image//,/,,},format=raw,if=virtio" \
-    -nic user,model=virtio-net-pci -serial mon:stdio \
+    -nic user,model=virtio-net-pci -serial mon:stdio "${sockets[@]}" \
     -append "root=/dev/vda ro rootfstype=erofs systemd.volatile=overlay console=ttyS0 net.ifnames=0" \
     -no-reboot "$@"
 }
