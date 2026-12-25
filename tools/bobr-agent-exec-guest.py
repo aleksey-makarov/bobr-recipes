@@ -31,8 +31,8 @@ started there creates its socket, so this works from any directory:
         'ls /dev/dri'
 
 Exit code mirrors the guest command's exit code (including 124 on timeout);
-3 = local connection or locking problem, 4 = no complete response after the
-guest timeout plus a small transport grace period.
+3 = local connection or locking problem, 4 = invalid exit status or no complete
+response after the guest timeout plus a small transport grace period.
 """
 
 from __future__ import annotations
@@ -143,27 +143,32 @@ def run_locked(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
             if not chunk:
                 break
             buf.extend(chunk)
-            if end_bytes in buf and begin_bytes in buf:
-                break
+            begin_pos = buf.find(begin_bytes)
+            if begin_pos < 0:
+                continue
+            body_start = begin_pos + len(begin_bytes)
+            end_pos = buf.find(end_bytes, body_start)
+            if end_pos < 0:
+                continue
+
+            # recv() can split the status even between its digits.
+            status_start = end_pos + len(end_bytes)
+            newline = buf.find(b"\n", status_start)
+            if newline < 0:
+                continue
+            status = buf[status_start:newline].removesuffix(b"\r")
+            if not (len(status) <= 3 and status.isdigit() and int(status) <= 255):
+                return 4, "bobr-agent-exec-guest: invalid guest exit status"
+            body = buf[body_start:end_pos]
+            return int(status), body.strip(b"\r\n").decode("utf-8", "replace")
     finally:
         s.close()
 
-    if begin_bytes not in buf or end_bytes not in buf:
-        raw_tail = bytes(buf[-2000:]).decode("utf-8", "replace")
-        return 4, (
-            "bobr-agent-exec-guest: no complete response after guest timeout "
-            f"({timeout}s), kill grace, and transport grace; raw tail:\n{raw_tail}"
-        )
-
-    body = bytes(buf).split(begin_bytes, 1)[1]
-    body, rest = body.split(end_bytes, 1)
-    # exit code is whatever follows END: up to the newline
-    code_str = rest.lstrip().split(b"\n", 1)[0].strip()
-    try:
-        code = int(code_str)
-    except ValueError:
-        code = 0
-    return code, body.strip(b"\r\n").decode("utf-8", "replace")
+    raw_tail = bytes(buf[-2000:]).decode("utf-8", "replace")
+    return 4, (
+        "bobr-agent-exec-guest: no complete response after guest timeout "
+        f"({timeout}s), kill grace, and transport grace; raw tail:\n{raw_tail}"
+    )
 
 
 def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
