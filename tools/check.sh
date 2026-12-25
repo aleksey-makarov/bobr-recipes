@@ -105,5 +105,8 @@ tools/test/test-qemu-runners.sh
 step "synthetic source preparation"
 tools/test/test-synthetic-common.sh
 
+step "guest console protocol"
+python3 tools/test/test-bobr-agent-exec-guest.py
+
 step "store comparison"
 python3 tools/test/test-bobr-compare-stores.py
