@@ -34,7 +34,8 @@ def socket_path(name, home):
 
 
 def read_settings(path):
-    with path.open(encoding="utf-8") as stream:
+    config = path.resolve(strict=True)
+    with config.open(encoding="utf-8") as stream:
         data = json.load(stream, object_pairs_hook=unique_object)
     artifacts = ("kernel", "initrd", "rootfs")
     if not isinstance(data, dict) or set(data) != {
@@ -60,7 +61,7 @@ def read_settings(path):
         raise ValueError("ttyS1 and QMP require distinct socket paths")
     return (
         data["variant"], str(data["memory_mib"]), str(data["smp"]),
-        *(data[key] for key in artifacts), tty, qmp,
+        *(os.path.join(config.parent, data[key]) for key in artifacts), tty, qmp,
     )
 
 

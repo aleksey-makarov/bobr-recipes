@@ -51,9 +51,12 @@ All seven keys are required exactly once. No other keys are accepted.
 default to 4096 MiB and two vCPUs and use `qemu-weston-image` or
 `qemu-gnome-image` instead of `qemu-image` in the rootfs path.
 
-The three artifact names are nonempty relative paths from the directory
-containing `qemu.json`, not the caller's working directory. Consumers should
-read the file and follow the current `object-refs` links on each launch.
+Resolve symlinks to `qemu.json` before reading it. The three artifact names
+are nonempty paths relative to the resolved file's directory, not the
+caller's working directory. For example, if `store/qemu.json` links to
+`../target/settings.json`, the generated paths use `target/object-refs/`.
+The launcher scripts and `bobr-home.img` still belong to the original store.
+Read the file and follow the current `object-refs` links on each launch.
 Generation does not require the artifacts to exist. Launch requires readable,
 nonempty files. Use a trusted store: these paths are not a sandbox.
 QEMU options, guest command line, display, networking, writable disks and
