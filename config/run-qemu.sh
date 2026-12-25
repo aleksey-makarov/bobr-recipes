@@ -26,8 +26,7 @@ run_qemu() {
   )
   wait "$!" || qemu_die "cannot read QEMU settings"
   local variant="${settings[0]}" memory="${settings[1]}" smp="${settings[2]}"
-  local kernel="${qemu_store}/${settings[3]}" initrd="${qemu_store}/${settings[4]}"
-  local rootfs="${qemu_store}/${settings[5]}"
+  local kernel="${settings[3]}" initrd="${settings[4]}" rootfs="${settings[5]}"
   local tty="${settings[6]}" qmp="${settings[7]}"
 
   case "${variant}" in

@@ -138,6 +138,22 @@ BOBR_QEMU_QMP="${qmp},server=off" reject comma
 BOBR_QEMU_QMP="${temporary}/lines" reject existing
 BOBR_QEMU_QMP="${tty}" BOBR_QEMU_TTYS1="${tty}" reject same
 
+# Both directories have boot files. A linked config selects the target's
+# artifacts, but not a different home disk or launcher.
+target="${temporary}/target"
+mkdir "${target}"
+cp -r "${refs}" "${target}/object-refs"
+echo 'target kernel' > "${target}/object-refs/linux-bzimage/bzImage"
+cp valid.json "${target}/settings.json"
+ln -sf ../target/settings.json "${config}"
+bash "${runner}"
+for arg in "${target}/object-refs/linux-bzimage/bzImage" "${target}/object-refs/initrd/initramfs.img" \
+  "file=${target}/object-refs/qemu-weston-image/erofs-rootfs.erofs,format=raw,if=virtio,readonly=on" \
+  "file=${store//,/,,}/bobr-home.img,format=raw,if=virtio"; do
+  grep -azFxq -- "${arg}" "${QEMU_ARGS}" || fail "linked config: expected ${arg}"
+done
+rm "${config}"
+
 jq '.variant = "plain"' valid.json > "${config}"
 mv "${refs}/linux-bzimage" original
 ln -s "${temporary}/original" "${refs}/linux-bzimage"
