@@ -36,7 +36,11 @@ std.record.remove "build" cfg & {
 EOF
 
 nickel export <<'EOF' | jq -e --arg store "${store}" '
-  keys == ["request", "run_qemu"]
+  keys == ["qemu", "request", "run_qemu"]
+  and (.qemu |
+    .path == ($store + "/qemu.json") and .format == "Json" and .executable == null
+    and .content.variant == "gnome"
+  )
   and (.run_qemu |
     .path == ($store + "/run-qemu.sh") and .format == "Text" and .executable == true
   )
@@ -56,7 +60,7 @@ let values = (import "bobr.values.ncl") & { build.goals = ["gzip_src"] } in
 EOF
 
 nickel export <<'EOF' | jq -e '
-  keys == ["request", "run_qemu"] and .request.content.secondaries.providers == []
+  keys == ["qemu", "request", "run_qemu"] and .request.content.secondaries.providers == []
 ' >/dev/null
 let values = (import "bobr.values.ncl") & {
   build.goals = ["gzip_src"],
@@ -140,7 +144,7 @@ EOF
 nickel export outputs.ncl | jq -e --arg store "${store}" \
   --rawfile key bobr-recipes/config/remotes/signing-key-1.pub.pem \
   --rawfile ca bobr-recipes/config/remotes/local-repository-ca.cert.pem '
-  select(keys == ["repo-potato.sh", "request", "run_qemu"])
+  select(keys == ["qemu", "repo-potato.sh", "request", "run_qemu"])
   | .request.content
   | [.goals[] as $id | .nodes[$id].name | split("-")[:2]] == [["zstd", "src"], ["gzip", "src"]]
   and .limits == {per_host: {"example.org": 2}}
@@ -240,7 +244,7 @@ nickel export <<'EOF' | jq -e --arg store "${store}" --rawfile key extensions/te
       kind: "remote", master_url: "https://[2001:db8::1]:8443/team-bobr/master", trusted_keys_pem: [$key]
     }}]
   )
-  and keys == ["goals", "repo-team.sh", "request", "run_qemu"]
+  and keys == ["goals", "qemu", "repo-team.sh", "request", "run_qemu"]
   and (.goals | .path == ($store + "/goals.txt") and .content == "custom\n")
   and (.["repo-team.sh"] |
     .path == ($store + "/repo-team.sh") and .format == "Text" and .executable
