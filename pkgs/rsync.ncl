@@ -1,9 +1,11 @@
 fun pkgs =>
   let rsync_src = {
-    version | default = "3.4.2",
+    # AGENTS: Since 3.5.1 the release signing key has changed; verify its
+    # fingerprint against https://rsync.samba.org/download.html.
+    version | default = "3.5.2",
     name = "rsync-src-%{version}",
     tag = "Source",
-    object_hash | default = "ff10aa2c151cd4b2dbbe6135126dbc854046113d2dfb49572a348233267eb315",
+    object_hash | default = "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
     origin = {
       tag = "Http",
       url = "https://download.samba.org/pub/rsync/src/rsync-%{version}.tar.gz",
@@ -32,6 +34,9 @@ fun pkgs =>
         "--disable-xxhash",
         "--disable-zstd",
         "--disable-lz4",
+        # AGENTS: IDN is enabled by default and requires libidn2, which
+        # is not in the package set.
+        "--disable-idn",
         "--without-included-zlib",
       ],
     },
