@@ -9,8 +9,8 @@ filesystems and disk images.
 The Nickel layer is documented in the "Recipes in Nickel" chapter of the
 [`bobr` documentation](https://github.com/aleksey-makarov/bobr/tree/master/docs).
 
-See [Running QEMU from a store](config/QEMU.md) for the generated launcher,
-`qemu.json` format and optional diagnostic sockets.
+See [Running QEMU from a store](config/QEMU.md) for the manual launcher
+and the optional `mk_qemu_json` setting.
 
 ## License
 
