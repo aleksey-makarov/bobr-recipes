@@ -66,22 +66,24 @@ fun pkgs =>
         pkgs.at_spi2_core,
         pkgs.pango,
         pkgs.gdk_pixbuf,
-        pkgs.gsettings_desktop_schemas,
         pkgs.pulseaudio,
         pkgs.networkmanager,
-        pkgs.libnma,
         pkgs.systemd_libs,
-        # AGENTS: background.js imports gi://Gly; libst links librsvg directly.
-        pkgs.glycin,
         pkgs.librsvg,
+      ],
+      runtime_justified = [
+        { package = pkgs.gsettings_desktop_schemas, reason = "GNOME Shell reads org.gnome.desktop schemas" },
+        { package = pkgs.libnma, reason = "the network indicator loads the NMA4 GI namespace" },
+        # AGENTS: background.js imports gi://Gly; libst links librsvg directly.
+        { package = pkgs.glycin, reason = "GNOME Shell imports the Gly namespace for background images" },
         # AGENTS: extensionDownloader.js imports gi://GnomeAutoar.
-        pkgs.gnome_autoar,
+        { package = pkgs.gnome_autoar, reason = "GNOME Shell imports GnomeAutoar to extract extension archives" },
         # Icon themes the shell renders with (ldd cannot see them): hicolor is
         # the freedesktop fallback, Adwaita the GNOME default. They live here,
         # not on gtk4, because adwaita-icon-theme build-depends on gtk4
         # (gtk4-update-icon-cache) -- a gtk4 runtime dep on it would be a cycle.
-        pkgs.adwaita_icon_theme,
-        pkgs.hicolor_icon_theme,
+        { package = pkgs.adwaita_icon_theme, reason = "GNOME Shell renders the default Adwaita icon theme" },
+        { package = pkgs.hicolor_icon_theme, reason = "GNOME Shell needs the freedesktop fallback icon theme" },
       ],
     },
     config = {

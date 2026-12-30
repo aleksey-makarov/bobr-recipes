@@ -204,7 +204,9 @@ fun pkgs =>
       build = [],
       runtime = [
         pkgs.c_runtime,
-        pkgs.openssl_libs,
+      ],
+      runtime_justified = [
+        { package = pkgs.openssl_libs, reason = "The initrd copy of libsystemd-shared dynamically loads libcrypto" },
       ],
     },
     config = {

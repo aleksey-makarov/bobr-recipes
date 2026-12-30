@@ -44,9 +44,11 @@ fun pkgs =>
         pkgs.glib,
         pkgs.json_c,
         pkgs.polkit,
-        pkgs.dbus,
         pkgs.systemd_libs,
         pkgs.libxcrypt,
+      ],
+      runtime_justified = [
+        { package = pkgs.dbus, reason = "AccountsService provides a service on the system D-Bus" },
       ],
     },
     config = {

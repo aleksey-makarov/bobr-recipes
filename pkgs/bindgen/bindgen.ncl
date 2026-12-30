@@ -41,8 +41,10 @@ fun pkgs =>
       build = [],
       runtime = [
         pkgs.c_runtime,
+      ],
+      runtime_justified = [
         # clang-sys loads libclang at runtime.
-        pkgs.llvm_bin,
+        { package = pkgs.llvm_bin, reason = "bindgen loads libclang dynamically through clang-sys" },
       ],
     },
     inputs = {

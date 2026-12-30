@@ -8,14 +8,14 @@ set -euo pipefail
 inputs="${BOBR_INPUTS_DIR:?BOBR_INPUTS_DIR is required}"
 dest="${BOBR_OUT_DIR:?BOBR_OUT_DIR is required}"
 reports="${inputs}/reports"
-allowlist="${inputs}/allowlist"
+justifications="${BOBR_CONFIG_DIR:?BOBR_CONFIG_DIR is required}/justifications"
 
 if [ ! -d "$reports" ]; then
   echo "runtime-closure-audit: reports input is not a directory" >&2
   exit 1
 fi
-if [ ! -f "$allowlist" ]; then
-  echo "runtime-closure-audit: allowlist input is not a file" >&2
+if [ ! -d "$justifications" ]; then
+  echo "runtime-closure-audit: missing justifications directory" >&2
   exit 1
 fi
 
@@ -24,7 +24,7 @@ completeness_file="${dest}/completeness-errors.txt"
 unexpected_file="${dest}/unexpected-runtime-deps.txt"
 approved_file="${dest}/approved-runtime-deps.txt"
 redundant_file="${dest}/redundant-runtime-deps.txt"
-stale_file="${dest}/stale-allowlist.txt"
+stale_file="${dest}/stale-justifications.txt"
 policy_file="${dest}/policy-errors.txt"
 : > "$completeness_file"
 : > "$unexpected_file"
@@ -33,26 +33,27 @@ policy_file="${dest}/policy-errors.txt"
 : > "$stale_file"
 : > "$policy_file"
 
-declare -A allow_reasons=()
-declare -A allow_used=()
-while IFS= read -r line || [ -n "$line" ]; do
-  [ -n "$line" ] || continue
-  [[ "$line" == \#* ]] && continue
-  IFS=$'\t' read -r subject dependency reason extra <<< "$line"
-  if [ -z "${subject:-}" ] || [ -z "${dependency:-}" ] \
-    || [ -z "${reason:-}" ] || [ -n "${extra:-}" ]; then
-    printf 'malformed allowlist line: %s\n' "$line" >> "$policy_file"
+declare -A reasons=()
+declare -A used=()
+shopt -s nullglob
+for entry in "$justifications"/*; do
+  subject="$(cat "$entry/subject")"
+  dependency="$(cat "$entry/dependency")"
+  reason="$(cat "$entry/reason")"
+  if [[ -z "$subject" || -z "$dependency" || ! "$reason" =~ [^[:space:]] ]]; then
+    printf 'malformed justification: %s -> %s\n' "$subject" "$dependency" >> "$policy_file"
     continue
   fi
   key="${subject}"$'\t'"${dependency}"
-  if [[ -v 'allow_reasons[$key]' ]]; then
-    printf 'duplicate allowlist entry: %s -> %s\n' \
+  if [[ -v 'reasons[$key]' ]]; then
+    printf 'duplicate justification: %s -> %s\n' \
       "$subject" "$dependency" >> "$policy_file"
     continue
   fi
-  allow_reasons["$key"]="$reason"
-  allow_used["$key"]=0
-done < "$allowlist"
+  # Keep a multiline reason on one line in the tabular reports.
+  reasons["$key"]="${reason//[$'\t\r\n']/ }"
+  used["$key"]=0
+done
 
 report_count=0
 observed_count=0
@@ -75,24 +76,23 @@ while IFS= read -r -d '' report; do
         >> "$policy_file"
       continue
     fi
-    finding_key="${finding}"$'\t'"${subject}"$'\t'"${dependency}"
-    if [[ -v 'finding_seen[$finding_key]' ]]; then
+    key="${subject}"$'\t'"${dependency}"
+    if [[ -v 'finding_seen[$key]' ]]; then
       printf 'duplicate finding in reports: %s %s -> %s\n' \
         "$finding" "$subject" "$dependency" >> "$policy_file"
       continue
     fi
-    finding_seen["$finding_key"]=1
+    finding_seen["$key"]=1
 
     case "$finding" in
       observed)
         observed_count=$((observed_count + 1))
         ;;
       unobserved)
-        key="${subject}"$'\t'"${dependency}"
-        if [[ -v 'allow_reasons[$key]' ]]; then
-          allow_used["$key"]=1
+        if [[ -v 'reasons[$key]' ]]; then
+          used["$key"]=1
           printf '%s\t%s\t%s\n' \
-            "$subject" "$dependency" "${allow_reasons[$key]}" \
+            "$subject" "$dependency" "${reasons[$key]}" \
             >> "$approved_file"
         else
           printf '%s\t%s\n' "$subject" "$dependency" \
@@ -100,11 +100,10 @@ while IFS= read -r -d '' report; do
         fi
         ;;
       redundant)
-        key="${subject}"$'\t'"${dependency}"
-        if [[ -v 'allow_reasons[$key]' ]]; then
-          allow_used["$key"]=1
+        if [[ -v 'reasons[$key]' ]]; then
+          used["$key"]=1
           printf '%s\t%s\tredundant via %s; %s\n' \
-            "$subject" "$dependency" "$evidence" "${allow_reasons[$key]}" \
+            "$subject" "$dependency" "$evidence" "${reasons[$key]}" \
             >> "$approved_file"
         else
           printf '%s\t%s\t%s\n' "$subject" "$dependency" "$evidence" \
@@ -119,12 +118,12 @@ while IFS= read -r -d '' report; do
   done < "$report"
 done < <(find "$reports" -maxdepth 1 -type f -print0 | sort -z)
 
-for key in "${!allow_reasons[@]}"; do
-  if [ "${allow_used[$key]}" -eq 0 ]; then
+for key in "${!reasons[@]}"; do
+  if [ "${used[$key]}" -eq 0 ]; then
     subject="${key%%$'\t'*}"
     dependency="${key#*$'\t'}"
     printf '%s\t%s\t%s\n' \
-      "$subject" "$dependency" "${allow_reasons[$key]}" >> "$stale_file"
+      "$subject" "$dependency" "${reasons[$key]}" >> "$stale_file"
   fi
 done
 
@@ -177,13 +176,13 @@ append_section() {
   echo "unexpected unobserved runtime dependencies: ${unexpected_count}"
   echo "redundant runtime dependencies: ${redundant_count}"
   echo "closure errors: ${completeness_count}"
-  echo "stale allowlist entries: ${stale_count}"
+  echo "stale justifications: ${stale_count}"
   echo "policy errors: ${policy_count}"
   append_section "closure errors" "$completeness_file"
   append_section "unexpected unobserved runtime dependencies" "$unexpected_file"
   append_section "redundant runtime dependencies" "$redundant_file"
   append_section "approved runtime dependency exceptions" "$approved_file"
-  append_section "stale allowlist entries" "$stale_file"
+  append_section "stale justifications" "$stale_file"
   append_section "policy errors" "$policy_file"
 } > "${dest}/summary.txt"
 

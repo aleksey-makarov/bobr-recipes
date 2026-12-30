@@ -57,10 +57,12 @@ fun pkgs =>
         pkgs.libgudev,
         pkgs.json_glib,
         pkgs.linux_pam,
-        pkgs.dbus,
+      ],
+      runtime_justified = [
+        { package = pkgs.dbus, reason = "GDM coordinates login services over the system D-Bus" },
         # dconf is the GSettings backend (a GIO module glib dlopens, not a link
         # dep) and gdm's session launcher; declare it so the closure ships it.
-        pkgs.dconf,
+        { package = pkgs.dconf, reason = "GDM uses dconf as its GSettings backend and session launcher" },
       ],
     },
     config = {

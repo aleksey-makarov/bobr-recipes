@@ -87,9 +87,7 @@ fun pkgs =>
         pkgs.colord,
         pkgs.colord_gtk,
         pkgs.gnome_desktop,
-        pkgs.gnome_settings_daemon,
         pkgs.gnome_online_accounts,
-        pkgs.gsettings_desktop_schemas,
         pkgs.libxml2,
         pkgs.pulseaudio,
         pkgs.upower,
@@ -111,7 +109,11 @@ fun pkgs =>
         pkgs.gnome_bluetooth,
         pkgs.libwacom,
         pkgs.gsound,
-        pkgs.tecla,
+      ],
+      runtime_justified = [
+        { package = pkgs.gnome_settings_daemon, reason = "settings panels consume GNOME Settings Daemon services" },
+        { package = pkgs.gsettings_desktop_schemas, reason = "settings panels read org.gnome.desktop schemas" },
+        { package = pkgs.tecla, reason = "the keyboard panel executes Tecla as its layout previewer" },
       ],
     },
     config = {

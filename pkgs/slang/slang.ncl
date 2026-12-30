@@ -41,8 +41,10 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.libpng,
-        pkgs.ncurses_libs,
         pkgs.zlib,
+      ],
+      runtime_justified = [
+        { package = pkgs.ncurses_libs, reason = "S-Lang reads the ncurses terminfo database directly" },
       ],
     },
     config = {

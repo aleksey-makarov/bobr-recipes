@@ -52,8 +52,9 @@ fun pkgs =>
         pkgs.expect,
         pkgs.texinfo,
       ],
-      runtime = [
-        pkgs.expect,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.expect, reason = "runtest executes Expect to interpret the test suite" },
       ],
     },
     config = {

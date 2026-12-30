@@ -53,10 +53,12 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.glib,
-        pkgs.dbus,
-        pkgs.iso_codes,
         pkgs.wayland,
         pkgs.libxkbcommon,
+      ],
+      runtime_justified = [
+        { package = pkgs.dbus, reason = "IBus brokers engines and clients over the session D-Bus" },
+        { package = pkgs.iso_codes, reason = "IBus reads ISO 639 language data and translations" },
       ],
     },
     config = {

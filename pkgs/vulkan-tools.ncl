@@ -28,8 +28,10 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.gcc_libstdcxx,
-        pkgs.vulkan_loader,
         pkgs.wayland,
+      ],
+      runtime_justified = [
+        { package = pkgs.vulkan_loader, reason = "Vulkan tools dlopen libvulkan.so.1" },
       ],
     },
     config = {

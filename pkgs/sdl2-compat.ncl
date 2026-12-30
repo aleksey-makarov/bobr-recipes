@@ -28,7 +28,9 @@ fun pkgs =>
       # explicit even though it is not visible through DT_NEEDED.
       runtime = [
         pkgs.c_runtime,
-        pkgs.sdl3,
+      ],
+      runtime_justified = [
+        { package = pkgs.sdl3, reason = "sdl2-compat dlopens libSDL3.so.0" },
       ],
     },
     config = {

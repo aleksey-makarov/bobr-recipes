@@ -62,7 +62,6 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.glib,
-        pkgs.gsettings_desktop_schemas,
         pkgs.graphene,
         pkgs.pixman,
         pkgs.cairo,
@@ -81,6 +80,9 @@ fun pkgs =>
         pkgs.mesa_guest,
         pkgs.systemd_libs,
         pkgs.libgudev,
+      ],
+      runtime_justified = [
+        { package = pkgs.gsettings_desktop_schemas, reason = "Mutter reads org.gnome.desktop GSettings schemas" },
       ],
     },
     config = {

@@ -4,7 +4,7 @@
 # (synthetic/registry.ncl) and, via recipe-lib's `native_build_rootfs`, by
 # custom multi-step recipes that would otherwise reach for system_rootfs_2.
 #
-# Leaf module: imports nothing, so recipe-lib and synthetic/registry can both
+# Imports only runtime metadata, so recipe-lib and synthetic/registry can both
 # import it without a cycle; it is also the single owner of the shared
 # `numbered_inputs` helper. The exported record uses `include` so its field
 # names take the outer bindings (a plain `x = x` would self-reference in
@@ -36,8 +36,7 @@ in
 let deps_or_empty = fun node =>
   std.record.get_or "deps" { build = [], runtime = [] } node
 in
-let runtime_deps_or_empty = fun node =>
-  std.record.get_or "runtime" [] (deps_or_empty node)
+let runtime_deps = (import "runtime-deps.ncl").packages
 in
 let build_deps_or_empty = fun node =>
   std.record.get_or "build" [] (deps_or_empty node)
@@ -68,7 +67,7 @@ let runtime_closure_set = fun roots =>
                     visit visiting_with_node acc (stack @ [name]) dep
                 )
                 visited
-                (runtime_deps_or_empty node)
+                (runtime_deps node)
             in
             std.record.insert name node visited_with_deps
   in

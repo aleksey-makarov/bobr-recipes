@@ -49,11 +49,13 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.mesa,
         pkgs.libglvnd,
         pkgs.wayland,
         pkgs.libxkbcommon,
         pkgs.libdecor,
+      ],
+      runtime_justified = [
+        { package = pkgs.mesa, reason = "Mesa demos need Mesa as their EGL and OpenGL vendor implementation" },
       ],
     },
     config = {

@@ -98,12 +98,14 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.bubblewrap,
         pkgs.librsvg,
         pkgs.cairo,
         pkgs.glib,
         pkgs.fontconfig,
         pkgs.libseccomp,
+      ],
+      runtime_justified = [
+        { package = pkgs.bubblewrap, reason = "Glycin spawns bwrap to sandbox external image loaders" },
       ],
     },
     config = {

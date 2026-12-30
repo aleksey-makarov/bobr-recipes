@@ -29,10 +29,12 @@ fun pkgs =>
         pkgs.c_runtime,
         pkgs.bash,
         pkgs.coreutils,
-        pkgs.sed,
-        pkgs.grep,
-        pkgs.autoconf,
-        pkgs.m4,
+      ],
+      runtime_justified = [
+        { package = pkgs.sed, reason = "libtool and libtoolize execute sed" },
+        { package = pkgs.grep, reason = "libtool and libtoolize execute grep" },
+        { package = pkgs.autoconf, reason = "libtool and libtoolize execute autoconf" },
+        { package = pkgs.m4, reason = "libtoolize executes GNU M4" },
       ],
     },
     config = {

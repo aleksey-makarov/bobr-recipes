@@ -4,7 +4,7 @@
 #
 # `test_runtime_closures` -- one isolated closure check for every runtime-bearing
 # fs-tree recipe (every reachable node with `deps`). Each closure contains only
-# the package, its transitive `deps.runtime`, and `base_filesystem`, so unrelated
+# the package, its runtime closure, and `base_filesystem`, so unrelated
 # packages cannot mask a missing runtime dependency. The raw reports also audit
 # direct runtime dependency evidence; a durable aggregate audit is published
 # before the final gate interprets its status.
@@ -154,17 +154,6 @@ fun pkgs =>
   }
   in
 
-  let runtime_deps_allowlist_source = {
-    name = "runtime-deps-allowlist-source",
-    tag = "Source",
-    object_hash = import "runtime-deps-allowlist.tsv.fsobj-hash" as 'Text,
-    origin = {
-      tag = "RecipePath",
-      path = "tests/runtime-deps-allowlist.tsv",
-    },
-  }
-  in
-
   # AGENTS: Both bootstrap trees use the external buildpack-deps image;
   # glibc-bootstrap adds gawk and bison. Recheck these exceptions on image
   # updates: rootfs-check.sh matches literal substrings, not whole lines.
@@ -293,7 +282,8 @@ fun pkgs =>
     std.array.map
       (fun recipe_name =>
         let package = std.record.get recipe_name runtime_roots in
-        let numbered_runtime_inputs = recipe.numbered_inputs package.deps.runtime in
+        let direct = recipe.runtime_deps package in
+        let numbered_runtime_inputs = recipe.numbered_inputs direct in
         let direct_runtime_inputs =
           std.record.from_array (
             std.array.map
@@ -323,7 +313,7 @@ fun pkgs =>
                           dependency.name
                           (recipe.runtime_closure_set [other])
                       )
-                      package.deps.runtime
+                      direct
                   )
               in
               std.string.join " " via
@@ -385,6 +375,11 @@ fun pkgs =>
     name = "runtime-closure-audit",
     tag = "Sandbox",
     config = {
+      script_config.justifications =
+        runtime_roots
+        |> std.record.to_array
+        |> std.array.map (fun entry => recipe.runtime_justifications entry.value)
+        |> std.array.flatten,
       steps = [
         {
           name = "audit",
@@ -396,7 +391,6 @@ fun pkgs =>
     },
     inputs = {
       _rootfs = pkgs.oci_buildpack_deps_rootfs,
-      allowlist = runtime_deps_allowlist_source,
       reports = runtime_closure_reports,
       script = runtime_closure_audit_source,
     },

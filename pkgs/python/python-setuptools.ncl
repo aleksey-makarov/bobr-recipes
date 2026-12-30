@@ -23,8 +23,9 @@ fun pkgs =>
     tag = "PythonModule",
     deps = {
       build = [],
-      runtime = [
-        pkgs.python,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.python, reason = "setuptools is loaded by the Python interpreter" },
       ],
     },
     config = {},

@@ -40,8 +40,10 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.gdbm,
-        pkgs.groff,
         pkgs.libpipeline,
+      ],
+      runtime_justified = [
+        { package = pkgs.groff, reason = "man executes groff or nroff to format manual pages" },
       ],
     },
     config = {

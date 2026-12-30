@@ -382,7 +382,7 @@ let roots = recipe.collect_runtime_roots pkgs root in
   names = std.record.fields roots,
   package_tag = (std.record.get "package" roots).tag,
   package_runtime =
-    std.array.map (fun dep => dep.name) (std.record.get "package" roots).deps.runtime,
+    std.array.map (fun dep => dep.name) (recipe.runtime_deps (std.record.get "package" roots)),
 }
 EOF_INNER
 
@@ -878,11 +878,12 @@ jq -e '
 
 # Check the real runtime split against the public providers, not versions.
 cat > "${tmpdir}/check-gcc-runtime-split.ncl" <<EOF_INNER
+let recipe = import "${repo_root}/recipe-lib.ncl" in
 let pkgs = (import "${repo_root}/bobrpkgs.ncl") [] in
 let wiring = fun package => {
   tag = package.tag,
   inputs = std.record.map (fun _ input => input.name) package.inputs,
-  runtime = std.array.map (fun dep => dep.name) package.deps.runtime,
+  runtime = std.array.map (fun dep => dep.name) (recipe.runtime_deps package),
 } in
 let subset = fun package => wiring package & { include = package.config.include } in
 {
@@ -917,3 +918,84 @@ jq -e '
   echo "unexpected GCC runtime split: ${gcc_runtime_split_json}" >&2
   exit 1
 }
+
+# A direct goal must reject invalid runtime metadata even without an audit or
+# a consumer forcing its closure. The valid case exercises the same lowering.
+check_runtime_deps() {
+  nickel export --format json <<EOF_NICKEL
+let recipe = import "${repo_root}/recipe-lib.ncl" in
+let dep = { name = "tool", tag = "Group", config = {}, inputs = {} } in
+let entry = { package = dep, reason = "external tool" } in
+let node = {
+  name = "consumer", tag = "Group", config = {}, inputs = {},
+  deps = { build = [], runtime = $1, runtime_justified = $2 },
+} in
+recipe.to_request_goals { recipes_path = "/recipes" } {} [node]
+EOF_NICKEL
+}
+check_runtime_deps '[]' '[entry]' >/dev/null
+reject_runtime_deps() {
+  if check_runtime_deps "$1" "$2" >/dev/null 2>&1; then
+    echo "expected invalid runtime dependencies: $1 / $2" >&2
+    exit 1
+  fi
+}
+reject_runtime_deps '[dep, dep]' '[]'
+reject_runtime_deps '[]' '[entry, entry]'
+reject_runtime_deps '[dep]' '[entry]'
+reject_runtime_deps '[]' '[{package = dep}]'
+reject_runtime_deps '[]' '[{package = dep, reason = ""}]'
+reject_runtime_deps '[]' '[{package = dep, reason = "  "}]'
+reject_runtime_deps '[]' '[{reason = "missing package"}]'
+reject_runtime_deps '[entry]' '[]'
+
+# Replace a provider through the final package set. Compare the entire tiny
+# request, not just dependency names: reason edits belong only to the audit.
+nickel export --format json <<EOF_NICKEL > "${tmpdir}/runtime-policy.json"
+let recipe = import "${repo_root}/recipe-lib.ncl" in
+let package_set = import "${repo_root}/bobrpkgs.ncl" in
+let tree = fun name => {
+  include name, tag = "Tree", config.tree.entries = [], inputs = {},
+} in
+let request = fun why =>
+  let pkgs = package_set [
+    fun final => fun _prev => {
+      base_filesystem = tree "base",
+      oci_buildpack_deps_rootfs = tree "tools",
+      provider = tree "original",
+      world = tree "consumer" & {
+        deps = {
+          build = [],
+          runtime = if why == "" then [final.provider] else [],
+          runtime_justified = if why == "" then [] else [{package = final.provider, reason = why}],
+        },
+      },
+    },
+    fun _final => fun _prev => {
+      provider = tree "replacement-2" & {
+        deps = {build = [], runtime = [tree "transitive"]},
+      },
+    },
+  ] in
+  let graph = recipe.to_request_goals {recipes_path = "/recipes"} pkgs [pkgs.test_runtime_closures] in
+  std.record.from_array (std.array.map (fun entry => {
+    field = entry.value.name,
+    value = entry.value,
+  }) (std.record.to_array graph.nodes))
+in
+{ plain = request "", first = request "plugin", second = request "edited" }
+EOF_NICKEL
+jq -e '
+  def without_policy: del(.["runtime-closure-audit"].config.script_config);
+  (.plain | without_policy) == (.first | without_policy)
+  and (.first | without_policy) == (.second | without_policy)
+  and .first["runtime-closure-audit"].config.script_config.justifications ==
+    [{subject:"consumer", dependency:"replacement-2", reason:"plugin"}]
+  and .second["runtime-closure-audit"].config.script_config.justifications[0].reason == "edited"
+  and .plain["runtime-closure-audit"].config.script_config.justifications == []
+  and .first["check-runtime-replacement-2"] != null
+  and .first["check-runtime-consumer"].config.script_config.runtime_dependencies ==
+    {"_runtime_dep_n000":"replacement-2"}
+  and (.first["check-runtime-closure-consumer"].inputs | length) == 4
+  and .first.transitive != null and .first.original == null
+' "${tmpdir}/runtime-policy.json" >/dev/null

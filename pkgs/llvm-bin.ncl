@@ -52,9 +52,11 @@ fun pkgs =>
         pkgs.c_runtime,
         pkgs.gcc_libstdcxx,
         pkgs.zlib,
-        pkgs.zstd,
-        pkgs.zstd_static,
-        pkgs.libxml2,
+      ],
+      runtime_justified = [
+        { package = pkgs.zstd, reason = "LLVMConfig resolves the zstd package for static consumers" },
+        { package = pkgs.zstd_static, reason = "LLVM static link metadata requires libzstd.a" },
+        { package = pkgs.libxml2, reason = "LLVM static link metadata exposes LibXml2 for LLVMWindowsManifest" },
       ],
     },
     config = {

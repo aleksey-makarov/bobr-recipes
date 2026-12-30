@@ -28,9 +28,11 @@ fun pkgs =>
         pkgs.expat,
       ],
       runtime = [
-        pkgs.perl_file_sharedir,
-        pkgs.perl,
         pkgs.expat,
+      ],
+      runtime_justified = [
+        { package = pkgs.perl_file_sharedir, reason = "XML::Parser::Expat locates encodings with File::ShareDir" },
+        { package = pkgs.perl, reason = "XML::Parser is loaded by the Perl interpreter" },
       ],
     },
     config = {},

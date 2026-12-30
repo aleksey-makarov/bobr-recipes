@@ -40,7 +40,9 @@ fun pkgs =>
       build = [],
       runtime = [
         pkgs.c_runtime,
-        pkgs.m4,
+      ],
+      runtime_justified = [
+        { package = pkgs.m4, reason = "bison executes GNU M4 to expand its parser skeletons" },
       ],
     },
     config = {},

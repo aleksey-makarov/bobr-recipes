@@ -39,9 +39,11 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.python,
         pkgs.glib,
         pkgs.libffi,
+      ],
+      runtime_justified = [
+        { package = pkgs.python, reason = "PyGObject is loaded by the Python interpreter" },
       ],
     },
     config = {

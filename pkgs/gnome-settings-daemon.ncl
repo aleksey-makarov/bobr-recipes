@@ -74,9 +74,11 @@ fun pkgs =>
         pkgs.upower,
         pkgs.colord,
         pkgs.libgudev,
-        pkgs.gsettings_desktop_schemas,
         pkgs.systemd_libs,
-        pkgs.dbus,
+      ],
+      runtime_justified = [
+        { package = pkgs.gsettings_desktop_schemas, reason = "settings plugins read org.gnome.desktop schemas" },
+        { package = pkgs.dbus, reason = "GNOME settings plugins expose and consume D-Bus services" },
       ],
     },
     config = {

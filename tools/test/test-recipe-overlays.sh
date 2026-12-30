@@ -83,6 +83,7 @@ jq -e '
 # The development split must follow both the full package and the independently
 # overridden library split; its name follows the full package's version.
 nickel export --format json >"${temporary}/systemd-dev.json" <<EOF_NICKEL
+let recipe = import "${repo_root}/recipe-lib.ncl" in
 let pkgs = (import "${repo_root}/bobrpkgs.ncl") [
   fun _final => fun _prev => {
     systemd = {
@@ -104,7 +105,7 @@ let pkgs = (import "${repo_root}/bobrpkgs.ncl") [
   tree_name = pkgs.systemd_dev.inputs.tree.name,
   tree_hash = if pkgs.systemd_dev.inputs.tree.tag == "Source" then
     pkgs.systemd_dev.inputs.tree.object_hash else null,
-  runtime = std.array.map (fun dependency => dependency.name) pkgs.systemd_dev.deps.runtime,
+  runtime = std.array.map (fun dependency => dependency.name) (recipe.runtime_deps pkgs.systemd_dev),
 }
 EOF_NICKEL
 jq -e '
@@ -175,6 +176,7 @@ jq -e '
 
 # Overriding the runtime and its individual components are independent knobs.
 nickel export --format json >"${temporary}/gcc-runtime.json" <<EOF_NICKEL
+let recipe = import "${repo_root}/recipe-lib.ncl" in
 let package_set = import "${repo_root}/bobrpkgs.ncl" in
 let source = fun name => fun hash => { include name, tag = "Source", object_hash = hash } in
 let component_pkgs = package_set [fun _final => fun _prev => {
@@ -189,12 +191,12 @@ let runtime_pkgs = package_set [fun _final => fun _prev => {
     name = node.name,
     hash = if node.tag == "Source" then node.object_hash else null,
   }) component_pkgs.c_runtime.inputs,
-  libgcc_runtime = std.array.map (fun node => node.name) runtime_pkgs.gcc_libgcc.deps.runtime,
+  libgcc_runtime = std.array.map (fun node => node.name) (recipe.runtime_deps runtime_pkgs.gcc_libgcc),
   expected_libgcc_runtime = [runtime_pkgs.glibc_libs.name],
   runtime = std.array.map (fun attr => std.array.map (fun node => {
     name = node.name,
     hash = if node.tag == "Source" then node.object_hash else null,
-  }) (std.record.get attr runtime_pkgs).deps.runtime) ["gcc_libstdcxx", "gcc_libgomp"],
+  }) (recipe.runtime_deps (std.record.get attr runtime_pkgs))) ["gcc_libstdcxx", "gcc_libgomp"],
 }
 EOF_NICKEL
 jq -e '
@@ -495,6 +497,7 @@ nickel export <<EOF_NICKEL | jq -e '
   and (.python_runtime | index("python-3.15.0") != null)
   and .final == "local-python" and .bootstrap == "shared-python"
 ' >/dev/null
+let recipe = import "${repo_root}/recipe-lib.ncl" in
 let pkgs = (import "${repo_root}/bobrpkgs.ncl") [
   fun _final => fun prev => {
     perl_src = prev.perl_src & { version = "5.44.1" },
@@ -507,7 +510,7 @@ let pkgs = (import "${repo_root}/bobrpkgs.ncl") [
     },
   },
 ] in
-let runtime = fun pkg => std.array.map (fun dep => dep.name) pkg.deps.runtime in
+let runtime = fun pkg => std.array.map (fun dep => dep.name) (recipe.runtime_deps pkg) in
 {
   perl_steps = pkgs.perl.config.steps,
   perl_runtime = runtime pkgs.perl_xml_parser,

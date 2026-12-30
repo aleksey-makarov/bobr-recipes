@@ -121,17 +121,26 @@ cp "${runtime_fixture}/negative/out/report-fixture-negative-error.txt" \
   "${audit_fixture}/negative/inputs/reports/negative"
 cp "${runtime_fixture}/positive/out/report-fixture-positive-ok.txt" \
   "${audit_fixture}/negative/inputs/reports/positive"
-printf 'fixture-consumer\tfixture-data\tloaded by pathname in the fixture\n' \
-  > "${audit_fixture}/negative/inputs/allowlist"
-
+justify() {
+  local entry="${audit_fixture}/$1/config/justifications/$2"
+  mkdir -p "$entry"
+  printf '%s' fixture-consumer > "$entry/subject"
+  printf '%s' "$2" > "$entry/dependency"
+  printf '%s' "$3" > "$entry/reason"
+}
+justify negative fixture-provider 'already observed'
+BOBR_CONFIG_DIR="${audit_fixture}/negative/config" \
 BOBR_INPUTS_DIR="${audit_fixture}/negative/inputs" \
 BOBR_OUT_DIR="${audit_fixture}/negative/out" \
   bash "${repo_root}/tests/runtime-closure-audit.sh" 2>/dev/null
 rg -x error "${audit_fixture}/negative/out/status" >/dev/null
-rg $'^fixture-consumer\tfixture-data\t' \
-  "${audit_fixture}/negative/out/approved-runtime-deps.txt" >/dev/null
+rg $'^fixture-consumer\tfixture-data$' \
+  "${audit_fixture}/negative/out/unexpected-runtime-deps.txt" >/dev/null
 rg $'^fixture-consumer\tfixture-redundant\tfixture-data$' \
   "${audit_fixture}/negative/out/redundant-runtime-deps.txt" >/dev/null
+rg -x negative "${audit_fixture}/negative/out/completeness-errors.txt" >/dev/null
+rg $'^fixture-consumer\tfixture-provider\talready observed$' \
+  "${audit_fixture}/negative/out/stale-justifications.txt" >/dev/null
 ln -s ../out "${audit_fixture}/negative/gate-inputs/audit"
 if BOBR_INPUTS_DIR="${audit_fixture}/negative/gate-inputs" \
   BOBR_OUT_DIR="${audit_fixture}/negative/gate-out" \
@@ -140,20 +149,40 @@ if BOBR_INPUTS_DIR="${audit_fixture}/negative/gate-inputs" \
   exit 1
 fi
 
-cat > "${audit_fixture}/positive/inputs/reports/positive" <<'EOF_INNER'
-runtime-rootfs check
-name: clean-fixture
-RUNTIME_DEP	observed	clean-subject	clean-dependency	static	fixture
-status: ok
-failures: 0
-EOF_INNER
-: > "${audit_fixture}/positive/inputs/allowlist"
+cp "${runtime_fixture}/positive/out/report-fixture-positive-ok.txt" \
+  "${audit_fixture}/positive/inputs/reports/positive"
+justify positive fixture-data 'loaded by pathname'
+justify positive fixture-redundant 'direct plugin lookup'
+BOBR_CONFIG_DIR="${audit_fixture}/positive/config" \
 BOBR_INPUTS_DIR="${audit_fixture}/positive/inputs" \
 BOBR_OUT_DIR="${audit_fixture}/positive/out" \
   bash "${repo_root}/tests/runtime-closure-audit.sh" 2>/dev/null
 rg -x ok "${audit_fixture}/positive/out/status" >/dev/null
+rg -x 'approved runtime dependency exceptions: 2' "${audit_fixture}/positive/out/summary.txt" >/dev/null
 ln -s ../out "${audit_fixture}/positive/gate-inputs/audit"
 BOBR_INPUTS_DIR="${audit_fixture}/positive/gate-inputs" \
 BOBR_OUT_DIR="${audit_fixture}/positive/gate-out" \
   bash "${repo_root}/tests/runtime-closure-gate.sh"
 rg -x ok "${audit_fixture}/positive/gate-out/status" >/dev/null
+
+# Each class of failure must independently turn an otherwise clean audit red.
+check_error() {
+  BOBR_CONFIG_DIR="${audit_fixture}/positive/config" \
+  BOBR_INPUTS_DIR="${audit_fixture}/positive/inputs" \
+  BOBR_OUT_DIR="${audit_fixture}/positive/out" \
+    bash "${repo_root}/tests/runtime-closure-audit.sh" 2>/dev/null
+  rg -x error "${audit_fixture}/positive/out/status" >/dev/null
+  rg -x "$1: 1" "${audit_fixture}/positive/out/summary.txt" >/dev/null
+}
+justify positive fixture-provider 'already observed'
+check_error 'stale justifications'
+mv "${audit_fixture}/positive/config/justifications/fixture-provider" "${tmpdir}/observed"
+mv "${audit_fixture}/positive/config/justifications/fixture-data" "${tmpdir}/data"
+check_error 'unexpected unobserved runtime dependencies'
+mv "${tmpdir}/data" "${audit_fixture}/positive/config/justifications/fixture-data"
+mv "${audit_fixture}/positive/config/justifications/fixture-redundant" "${tmpdir}/redundant"
+check_error 'redundant runtime dependencies'
+mv "${tmpdir}/redundant" "${audit_fixture}/positive/config/justifications/fixture-redundant"
+cp "${runtime_fixture}/negative/out/report-fixture-negative-error.txt" \
+  "${audit_fixture}/positive/inputs/reports/negative"
+check_error 'closure errors'

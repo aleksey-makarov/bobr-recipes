@@ -45,7 +45,9 @@ fun pkgs =>
         pkgs.libtasn1,
         pkgs.libunistring,
         pkgs.p11_kit,
-        pkgs.zlib,
+      ],
+      runtime_justified = [
+        { package = pkgs.zlib, reason = "GnuTLS dlopens libz.so.1 for certificate compression" },
       ],
     },
     config = {

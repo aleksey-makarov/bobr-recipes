@@ -45,8 +45,10 @@ fun pkgs =>
         pkgs.glib,
         pkgs.gtk4,
         pkgs.gcr,
-        pkgs.iso_codes,
         pkgs.networkmanager,
+      ],
+      runtime_justified = [
+        { package = pkgs.iso_codes, reason = "libnma reads ISO 3166 country data and translations" },
       ],
     },
     config = {

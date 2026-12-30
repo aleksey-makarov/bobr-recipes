@@ -25,8 +25,9 @@ fun pkgs =>
       build = [
         pkgs.python_setuptools,
       ],
-      runtime = [
-        pkgs.python,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.python, reason = "PyYAML is loaded by the Python interpreter" },
       ],
     },
     config = {

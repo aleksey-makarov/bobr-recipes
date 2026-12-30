@@ -26,8 +26,10 @@ fun pkgs =>
     deps = {
       build = [],
       runtime = [
-        pkgs.autoconf,
         pkgs.perl,
+      ],
+      runtime_justified = [
+        { package = pkgs.autoconf, reason = "aclocal executes autom4te and automake executes autoconf" },
       ],
     },
     config = {

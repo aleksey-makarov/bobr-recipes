@@ -47,10 +47,8 @@ let TaggedUnion = fun discriminator =>
     )
 in
 
-let RecipeDeps = {
-  build | Array Dyn,
-  runtime | Array Dyn,
-}
+let runtime = import "runtime-deps.ncl" in
+let RecipeDeps = runtime.Deps
 in
 
 # --- Source origins ----------------------------------------------------------
@@ -627,7 +625,7 @@ let ValidateRecipeShallow = fun recipe =>
     recipe | SourceRecipe
   else
     let checked = recipe | ShallowBaseRecipe in
-    checked | node_spec_contract (std.record.get checked.tag tag_specs)
+    std.seq (runtime.packages recipe) (checked | node_spec_contract (std.record.get checked.tag tag_specs))
 in
 # WARNING:
 # `ValidateRecipe` performs a deep recursive traversal of the entire nested
@@ -637,7 +635,7 @@ let rec ValidateRecipe = fun recipe =>
   if recipe.tag == "Source" then
     recipe | SourceRecipe
   else
-    let checked = recipe | BaseRecipe in
+    let checked = std.seq (runtime.packages recipe) (recipe | BaseRecipe) in
     let spec = std.record.get checked.tag tag_specs in
     let node_checked = checked | node_spec_contract spec in
     std.record.update
@@ -711,8 +709,8 @@ in
   shallow_recipe
     | doc m%"
         Validate one recipe node shallowly: full top-level shape and
-        tag-specific config, but leave the graph-carrying fields (`inputs`,
-        `deps`) unvalidated -- they hold whole nested node graphs, and forcing
+        tag-specific config and direct runtime names/reasons, without recursively
+        validating inputs or dependency packages -- they hold whole nested node graphs, and forcing
         them would unfold the shared recipe DAG into a tree.
 
         The leaf data (`name`, `tag`, `config`, and `origin` for `Source`

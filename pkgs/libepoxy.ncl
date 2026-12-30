@@ -28,7 +28,9 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.mesa_guest,
+      ],
+      runtime_justified = [
+        { package = pkgs.mesa_guest, reason = "libepoxy dlopens Mesa-provided EGL, OpenGL, and GLES libraries" },
       ],
     },
     config = {
@@ -61,7 +63,9 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.libglvnd,
+      ],
+      runtime_justified = [
+        { package = pkgs.libglvnd, reason = "libepoxy dlopens GLVND EGL, OpenGL, and GLES libraries" },
       ],
     },
     config = {

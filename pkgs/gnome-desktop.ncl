@@ -47,11 +47,13 @@ fun pkgs =>
         pkgs.glib,
         pkgs.gtk4,
         pkgs.gdk_pixbuf,
-        pkgs.gsettings_desktop_schemas,
-        pkgs.fontconfig,
         pkgs.libxkbcommon,
-        pkgs.iso_codes,
         pkgs.libseccomp,
+      ],
+      runtime_justified = [
+        { package = pkgs.gsettings_desktop_schemas, reason = "libgnome-desktop reads org.gnome.desktop GSettings schemas" },
+        { package = pkgs.fontconfig, reason = "the thumbnail sandbox exposes the fontconfig cache" },
+        { package = pkgs.iso_codes, reason = "libgnome-desktop reads ISO language and territory data" },
       ],
     },
     config = {

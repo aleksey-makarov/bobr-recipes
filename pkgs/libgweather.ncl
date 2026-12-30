@@ -46,7 +46,9 @@ fun pkgs =>
         pkgs.libxml2,
         pkgs.geocode_glib,
         pkgs.json_glib,
-        pkgs.gweather_locations,
+      ],
+      runtime_justified = [
+        { package = pkgs.gweather_locations, reason = "libgweather reads the compiled locations database" },
       ],
     },
     config = {

@@ -43,10 +43,12 @@ fun pkgs =>
         pkgs.c_runtime,
         pkgs.glib,
         pkgs.expat,
-        pkgs.dbus,
         pkgs.duktape,
         pkgs.linux_pam,
         pkgs.systemd_libs,
+      ],
+      runtime_justified = [
+        { package = pkgs.dbus, reason = "polkitd provides its authorization service over D-Bus" },
       ],
     },
     config = {

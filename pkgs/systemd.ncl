@@ -42,14 +42,16 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.acl_libs,
-        pkgs.libxcrypt_libs,
+      ],
+      runtime_justified = [
+        { package = pkgs.acl_libs, reason = "systemd utilities load libacl.so.1 dynamically" },
+        { package = pkgs.libxcrypt_libs, reason = "systemd loads libcrypt for password hashing" },
         # AGENTS: pam_systemd.so loads libpam.so.0 via dlopen.
-        pkgs.linux_pam_libs,
-        pkgs.openssl_libs,
-        pkgs.util_linux_libs,
+        { package = pkgs.linux_pam_libs, reason = "pam_systemd loads libpam.so.0 dynamically" },
+        { package = pkgs.openssl_libs, reason = "systemd loads OpenSSL dynamically through libsystemd-shared" },
+        { package = pkgs.util_linux_libs, reason = "PID 1 and udev load libmount and libblkid dynamically" },
         # udevd's kmod builtin (module autoloading by modalias) links libkmod.
-        pkgs.kmod_libs,
+        { package = pkgs.kmod_libs, reason = "udev and PID 1 load libkmod.so.2 dynamically" },
       ],
     },
     config = {
@@ -152,11 +154,13 @@ fun pkgs =>
         # pam_systemd.so, which is not part of this split, is its consumer.
         runtime = [
           pkgs.c_runtime,
-          pkgs.acl_libs,
-          pkgs.libxcrypt_libs,
-          pkgs.openssl_libs,
-          pkgs.util_linux_libs,
-          pkgs.kmod_libs,
+        ],
+        runtime_justified = [
+          { package = pkgs.acl_libs, reason = "libsystemd-shared contains the enabled ACL loader" },
+          { package = pkgs.libxcrypt_libs, reason = "libsystemd-shared contains the enabled libcrypt loader" },
+          { package = pkgs.openssl_libs, reason = "libsystemd-shared loads libcrypto and libssl dynamically" },
+          { package = pkgs.util_linux_libs, reason = "libsystemd-shared loads libblkid and libmount dynamically" },
+          { package = pkgs.kmod_libs, reason = "libsystemd-shared contains the enabled kmod loader" },
         ],
       },
     }

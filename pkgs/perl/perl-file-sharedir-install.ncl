@@ -23,8 +23,9 @@ fun pkgs =>
     tag = "PerlModule",
     deps = {
       build = [],
-      runtime = [
-        pkgs.perl,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.perl, reason = "File::ShareDir::Install is loaded by the Perl interpreter" },
       ],
     },
     config = {},

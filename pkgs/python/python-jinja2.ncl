@@ -24,9 +24,10 @@ fun pkgs =>
       build = [
         pkgs.python_flit_core,
       ],
-      runtime = [
-        pkgs.python,
-        pkgs.python_markupsafe,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.python, reason = "Jinja is loaded by the Python interpreter" },
+        { package = pkgs.python_markupsafe, reason = "Jinja imports MarkupSafe" },
       ],
     },
     config = {},

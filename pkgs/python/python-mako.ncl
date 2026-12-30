@@ -26,7 +26,9 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.python,
-        pkgs.python_markupsafe,
+      ],
+      runtime_justified = [
+        { package = pkgs.python_markupsafe, reason = "Mako imports MarkupSafe" },
       ],
     },
     config = {},

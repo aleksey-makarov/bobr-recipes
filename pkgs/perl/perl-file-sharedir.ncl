@@ -23,9 +23,10 @@ fun pkgs =>
     tag = "PerlModule",
     deps = {
       build = [pkgs.perl_file_sharedir_install, pkgs.perl_class_inspector],
-      runtime = [
-        pkgs.perl,
-        pkgs.perl_class_inspector,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.perl, reason = "File::ShareDir is loaded by the Perl interpreter" },
+        { package = pkgs.perl_class_inspector, reason = "File::ShareDir imports Class::Inspector for module paths" },
       ],
     },
     config = {},

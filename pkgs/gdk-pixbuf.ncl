@@ -38,7 +38,9 @@ fun pkgs =>
         pkgs.glib,
         pkgs.libpng,
         pkgs.libjpeg_turbo,
-        pkgs.shared_mime_info,
+      ],
+      runtime_justified = [
+        { package = pkgs.shared_mime_info, reason = "GIO MIME sniffing reads the shared MIME database" },
       ],
     },
     config = {

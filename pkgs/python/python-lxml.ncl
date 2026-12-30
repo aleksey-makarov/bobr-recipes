@@ -25,9 +25,11 @@ fun pkgs =>
         pkgs.libxslt,
       ],
       runtime = [
-        pkgs.python,
         pkgs.libxml2,
         pkgs.libxslt,
+      ],
+      runtime_justified = [
+        { package = pkgs.python, reason = "lxml.etree is loaded by the Python interpreter" },
       ],
     },
     config = {},

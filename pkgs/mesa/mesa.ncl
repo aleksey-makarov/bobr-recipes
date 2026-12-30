@@ -59,8 +59,10 @@ fun pkgs =>
         pkgs.zlib,
         pkgs.zstd,
         pkgs.expat,
-        pkgs.vulkan_loader,
         pkgs.wayland,
+      ],
+      runtime_justified = [
+        { package = pkgs.vulkan_loader, reason = "Mesa Zink dlopens libvulkan.so.1" },
       ],
     },
     config = {
@@ -172,8 +174,10 @@ fun pkgs =>
         pkgs.zstd,
         pkgs.expat,
         pkgs.wayland,
-        pkgs.libglvnd,
-        pkgs.vulkan_loader,
+      ],
+      runtime_justified = [
+        { package = pkgs.libglvnd, reason = "Mesa installs a GLVND vendor library and its registration metadata" },
+        { package = pkgs.vulkan_loader, reason = "Mesa Zink dlopens libvulkan.so.1" },
       ],
     },
     config = {

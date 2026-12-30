@@ -30,7 +30,9 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.perl,
-        pkgs.perl_xml_parser,
+      ],
+      runtime_justified = [
+        { package = pkgs.perl_xml_parser, reason = "intltool loads XML::Parser at run time" },
       ],
     },
     config = {

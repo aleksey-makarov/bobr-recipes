@@ -31,9 +31,11 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.c_runtime,
-        pkgs.xkeyboard_config,
-        pkgs.xcompose_data,
         pkgs.libxml2,
+      ],
+      runtime_justified = [
+        { package = pkgs.xkeyboard_config, reason = "libxkbcommon reads the XKB rules and symbols database" },
+        { package = pkgs.xcompose_data, reason = "libxkbcommon reads X11 locale and Compose data" },
       ],
     },
     config = {

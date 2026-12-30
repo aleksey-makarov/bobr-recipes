@@ -24,8 +24,9 @@ fun pkgs =>
       build = [
         pkgs.python_flit_core,
       ],
-      runtime = [
-        pkgs.python,
+      runtime = [],
+      runtime_justified = [
+        { package = pkgs.python, reason = "packaging is loaded by the Python interpreter" },
       ],
     },
     config = {},

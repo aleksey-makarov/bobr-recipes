@@ -30,7 +30,9 @@ fun pkgs =>
       ],
       runtime = [
         pkgs.python,
-        pkgs.ninja,
+      ],
+      runtime_justified = [
+        { package = pkgs.ninja, reason = "Meson detects and executes Ninja" },
       ],
     },
     config = {

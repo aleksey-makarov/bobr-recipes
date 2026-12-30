@@ -40,7 +40,9 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.glib,
-        pkgs.dbus,
+      ],
+      runtime_justified = [
+        { package = pkgs.dbus, reason = "dconf-service is activated and contacted through D-Bus" },
       ],
     },
     config = {

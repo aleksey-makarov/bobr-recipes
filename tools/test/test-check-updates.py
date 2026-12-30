@@ -52,6 +52,7 @@ class Discovery(unittest.TestCase):
         shutil.copy(ROOT / "bin/bobr-check-updates", self.cli)
         (self.root / "config").symlink_to(ROOT / "config")
         (self.root / "recipe-contract.ncl").symlink_to(ROOT / "recipe-contract.ncl")
+        (self.root / "runtime-deps.ncl").symlink_to(ROOT / "runtime-deps.ncl")
         (self.root / "python3").symlink_to(sys.executable)
         (self.root / "nickel").symlink_to(shutil.which("nickel"))
         fake = self.root / "nvchecker"

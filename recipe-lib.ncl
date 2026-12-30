@@ -1,3 +1,4 @@
+let runtime = import "runtime-deps.ncl" in
 let synthetic_registry_for = import "synthetic/registry.ncl" in
 let build_rootfs_lib = import "build-rootfs.ncl" in
 let lower_node = fun pkgs =>
@@ -69,7 +70,7 @@ let collect_unique_nodes_for_roots = fun pkgs =>
     let lower = lower_node pkgs in
     let rec collect = fun seen =>
       fun node =>
-        let lowered_node = lower node in
+        let lowered_node = std.seq (runtime.packages node) (lower node) in
         if std.record.has_field lowered_node.name seen then
           seen
         else
@@ -119,6 +120,8 @@ in
 
   numbered_inputs = build_rootfs_lib.numbered_inputs,
   runtime_closure_set = build_rootfs_lib.runtime_closure_set,
+  runtime_deps = runtime.packages,
+  runtime_justifications = runtime.justifications,
 
   # First `n` dot-separated components of a version string, e.g.
   # `recipe.version_prefix 2 "2.88.2"` == "2.88" (release branch/series in
@@ -256,7 +259,7 @@ in
 
   # Walk the graph reachable from `root_node` and collect every raw recipe node
   # that declares `deps`. Such a node is a self-contained runtime-bearing
-  # fs-tree package: its `deps.runtime` describes the closure in which its
+  # fs-tree package: its runtime dependencies describe the closure in which its
   # output must work. Inspect the raw node before lowering so package metadata
   # survives synthetic wrappers such as SandboxStageDeps -> TreeMove, but walk
   # lowered inputs as well so generated build rootfs and default build deps are
@@ -283,7 +286,7 @@ in
             in
             let declared_deps =
               if std.record.has_field "deps" node then
-                node.deps.build @ node.deps.runtime
+                node.deps.build @ runtime.packages node
               else
                 []
             in

@@ -53,13 +53,15 @@ fun pkgs =>
         pkgs.c_runtime,
         pkgs.glib,
         pkgs.systemd_libs,
-        pkgs.dbus,
         pkgs.libndp,
         pkgs.nss,
         pkgs.nspr,
         pkgs.libpsl,
         pkgs.readline,
-        pkgs.polkit,
+      ],
+      runtime_justified = [
+        { package = pkgs.dbus, reason = "NetworkManager exposes its public service on the system D-Bus" },
+        { package = pkgs.polkit, reason = "NetworkManager delegates privileged authorization to polkit" },
       ],
     },
     config = {

@@ -42,8 +42,10 @@ fun pkgs =>
         # Autoconf's installed frontends are Perl programs. autom4te and
         # autoupdate execute GNU M4, and autom4te probes it through grep.
         pkgs.perl,
-        pkgs.m4,
-        pkgs.grep,
+      ],
+      runtime_justified = [
+        { package = pkgs.m4, reason = "autom4te and autoupdate execute GNU M4" },
+        { package = pkgs.grep, reason = "autom4te probes the external M4 executable through grep" },
       ],
     },
     config = {},

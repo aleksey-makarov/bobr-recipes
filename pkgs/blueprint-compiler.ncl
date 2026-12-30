@@ -39,9 +39,11 @@ fun pkgs =>
       # sandbox -- must carry PyGObject and gobject-introspection.
       runtime = [
         pkgs.python,
-        pkgs.pygobject,
-        pkgs.gobject_introspection,
-        pkgs.glib,
+      ],
+      runtime_justified = [
+        { package = pkgs.pygobject, reason = "blueprintcompiler imports the gi Python module" },
+        { package = pkgs.gobject_introspection, reason = "blueprintcompiler loads the GIRepository typelib" },
+        { package = pkgs.glib, reason = "blueprintcompiler imports the GLib GI namespace" },
       ],
     },
     config = {

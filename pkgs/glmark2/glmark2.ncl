@@ -44,11 +44,13 @@ fun pkgs =>
       runtime = [
         pkgs.c_runtime,
         pkgs.gcc_libstdcxx,
-        pkgs.mesa,
-        pkgs.libglvnd,
         pkgs.libjpeg_turbo,
         pkgs.libpng,
         pkgs.wayland,
+      ],
+      runtime_justified = [
+        { package = pkgs.mesa, reason = "glmark2 needs Mesa as its EGL and OpenGL vendor implementation" },
+        { package = pkgs.libglvnd, reason = "glmark2 loads the GLVND EGL and OpenGL dispatch libraries" },
       ],
     },
     config = {
